@@ -1,0 +1,280 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Badge } from "@/components/ui/badge";
+import { useToast } from "@/components/ui/use-toast";
+import { Loader2, Save, Bot, Sparkles, FileText, HelpCircle, BookOpen, CheckCircle2 } from "lucide-react";
+
+// Available AI Providers
+const AI_PROVIDERS = [
+    { id: "openai", name: "OpenAI", models: ["gpt-4o", "gpt-4o-mini", "gpt-4-turbo", "gpt-3.5-turbo"] },
+    { id: "anthropic", name: "Anthropic", models: ["claude-3-5-sonnet-20241022", "claude-3-opus-20240229", "claude-3-haiku-20240307"] },
+    { id: "google", name: "Google AI", models: ["gemini-1.5-pro", "gemini-1.5-flash", "gemini-pro"] },
+    { id: "groq", name: "Groq", models: ["llama-3.1-70b-versatile", "llama-3.1-8b-instant", "mixtral-8x7b-32768"] },
+    { id: "mistral", name: "Mistral AI", models: ["mistral-large-latest", "mistral-medium-latest", "mistral-small-latest"] },
+];
+
+// Task Types
+const AI_TASKS = [
+    { id: "mock", label: "Mock Test Generation", icon: Sparkles, envProvider: "AI_MOCK_GENERATION_PROVIDER", envModel: "AI_MOCK_GENERATION_MODEL" },
+    { id: "blog", label: "Blog Generation", icon: FileText, envProvider: "AI_BLOG_GENERATION_PROVIDER", envModel: "AI_BLOG_GENERATION_MODEL" },
+    { id: "question", label: "Question Generation", icon: HelpCircle, envProvider: "AI_QUESTION_GENERATION_PROVIDER", envModel: "AI_QUESTION_GENERATION_MODEL" },
+    { id: "topic", label: "Topic Generation", icon: BookOpen, envProvider: "AI_TOPIC_GENERATION_PROVIDER", envModel: "AI_TOPIC_GENERATION_MODEL" },
+];
+
+interface AISettings {
+    [taskId: string]: {
+        provider: string;
+        model: string;
+    };
+}
+
+export default function SettingsPage() {
+    const { toast } = useToast();
+    const [loading, setLoading] = useState(false);
+    const [saving, setSaving] = useState(false);
+    const [aiSettings, setAiSettings] = useState<AISettings>({
+        mock: { provider: "openai", model: "gpt-4o-mini" },
+        blog: { provider: "openai", model: "gpt-4o" },
+        question: { provider: "openai", model: "gpt-4o-mini" },
+        topic: { provider: "openai", model: "gpt-4o-mini" },
+    });
+
+    // Load settings from API on mount
+    useEffect(() => {
+        const fetchSettings = async () => {
+            setLoading(true);
+            try {
+                const res = await fetch("/api/admin/settings");
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data.aiSettings) {
+                        setAiSettings(data.aiSettings);
+                    }
+                }
+            } catch (error) {
+                console.error("Failed to load settings:", error);
+            } finally {
+                setLoading(false);
+            }
+        };
+        fetchSettings();
+    }, []);
+
+    const handleProviderChange = (taskId: string, provider: string) => {
+        const providerData = AI_PROVIDERS.find(p => p.id === provider);
+        setAiSettings(prev => ({
+            ...prev,
+            [taskId]: {
+                provider,
+                model: providerData?.models[0] || ""
+            }
+        }));
+    };
+
+    const handleModelChange = (taskId: string, model: string) => {
+        setAiSettings(prev => ({
+            ...prev,
+            [taskId]: {
+                ...prev[taskId],
+                model
+            }
+        }));
+    };
+
+    const saveSettings = async () => {
+        setSaving(true);
+        try {
+            const res = await fetch("/api/admin/settings", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ aiSettings }),
+            });
+
+            if (res.ok) {
+                toast({
+                    title: "Settings Saved",
+                    description: "AI model configuration has been updated.",
+                });
+            } else {
+                throw new Error("Failed to save");
+            }
+        } catch (error) {
+            toast({
+                title: "Error",
+                description: "Failed to save settings. Please try again.",
+                variant: "destructive",
+            });
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    return (
+        <div className="flex flex-col h-full space-y-8">
+            <div className="flex-none">
+                <h1 className="text-3xl font-bold">Settings</h1>
+                <p className="text-muted-foreground">Manage admin preferences and AI configurations</p>
+            </div>
+
+            <div className="flex-1 overflow-y-auto min-h-0 pr-2 no-scrollbar space-y-8">
+                <div className="grid gap-6">
+
+                    {/* AI Model Configuration */}
+                    <Card className="border-primary/20">
+                        <CardHeader>
+                            <div className="flex items-center gap-2">
+                                <Bot className="h-5 w-5 text-primary" />
+                                <CardTitle>AI Model Configuration</CardTitle>
+                            </div>
+                            <CardDescription>
+                                Configure which AI models to use for different generation tasks.
+                                Make sure corresponding API keys are set in your <code className="text-xs bg-muted px-1 py-0.5 rounded">.env</code> file.
+                            </CardDescription>
+                        </CardHeader>
+                        <CardContent className="space-y-6">
+                            {loading ? (
+                                <div className="flex items-center justify-center py-8">
+                                    <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                                </div>
+                            ) : (
+                                <>
+                                    {AI_TASKS.map(task => {
+                                        const TaskIcon = task.icon;
+                                        const currentProvider = aiSettings[task.id]?.provider || "openai";
+                                        const currentModel = aiSettings[task.id]?.model || "";
+                                        const providerData = AI_PROVIDERS.find(p => p.id === currentProvider);
+
+                                        return (
+                                            <div key={task.id} className="p-4 border rounded-lg space-y-4 hover:bg-muted/30 transition-colors">
+                                                <div className="flex items-center gap-2">
+                                                    <TaskIcon className="h-5 w-5 text-primary" />
+                                                    <span className="font-medium">{task.label}</span>
+                                                </div>
+                                                <div className="grid md:grid-cols-2 gap-4">
+                                                    <div className="space-y-2">
+                                                        <Label>Provider</Label>
+                                                        <Select value={currentProvider} onValueChange={(v) => handleProviderChange(task.id, v)}>
+                                                            <SelectTrigger>
+                                                                <SelectValue />
+                                                            </SelectTrigger>
+                                                            <SelectContent>
+                                                                {AI_PROVIDERS.map(provider => (
+                                                                    <SelectItem key={provider.id} value={provider.id}>
+                                                                        {provider.name}
+                                                                    </SelectItem>
+                                                                ))}
+                                                            </SelectContent>
+                                                        </Select>
+                                                    </div>
+                                                    <div className="space-y-2">
+                                                        <Label>Model</Label>
+                                                        <Select value={currentModel} onValueChange={(v) => handleModelChange(task.id, v)}>
+                                                            <SelectTrigger>
+                                                                <SelectValue />
+                                                            </SelectTrigger>
+                                                            <SelectContent>
+                                                                {providerData?.models.map(model => (
+                                                                    <SelectItem key={model} value={model}>
+                                                                        {model}
+                                                                    </SelectItem>
+                                                                ))}
+                                                            </SelectContent>
+                                                        </Select>
+                                                    </div>
+                                                </div>
+                                                <div className="text-xs text-muted-foreground">
+                                                    Env: <code className="bg-muted px-1 rounded">{task.envProvider}</code> / <code className="bg-muted px-1 rounded">{task.envModel}</code>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+
+                                    <Button onClick={saveSettings} disabled={saving} className="w-full">
+                                        {saving ? (
+                                            <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Saving...</>
+                                        ) : (
+                                            <><Save className="mr-2 h-4 w-4" /> Save AI Settings</>
+                                        )}
+                                    </Button>
+                                </>
+                            )}
+                        </CardContent>
+                    </Card>
+
+                    {/* API Keys Status */}
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>API Keys Reference</CardTitle>
+                            <CardDescription>
+                                Add these keys to your <code className="text-xs bg-muted px-1 py-0.5 rounded">.env</code> file. See <code className="text-xs bg-muted px-1 py-0.5 rounded">.env.example</code> for format.
+                            </CardDescription>
+                        </CardHeader>
+                        <CardContent>
+                            <div className="grid md:grid-cols-2 gap-3">
+                                {AI_PROVIDERS.map(provider => (
+                                    <div key={provider.id} className="flex items-center justify-between p-3 border rounded-lg">
+                                        <span className="font-medium">{provider.name}</span>
+                                        <Badge variant="outline" className="text-xs">
+                                            {provider.id.toUpperCase()}_API_KEY
+                                        </Badge>
+                                    </div>
+                                ))}
+                            </div>
+                        </CardContent>
+                    </Card>
+
+                    {/* Profile Settings */}
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Profile Settings</CardTitle>
+                            <CardDescription>Update your admin profile information</CardDescription>
+                        </CardHeader>
+                        <CardContent className="space-y-4">
+                            <div className="grid gap-2">
+                                <Label htmlFor="name">Display Name</Label>
+                                <Input id="name" placeholder="Admin Name" defaultValue="Administrator" />
+                            </div>
+                            <div className="grid gap-2">
+                                <Label htmlFor="email">Email Address</Label>
+                                <Input id="email" type="email" placeholder="admin@example.com" disabled />
+                                <p className="text-xs text-muted-foreground">Email cannot be changed</p>
+                            </div>
+                            <Button>Save Profile</Button>
+                        </CardContent>
+                    </Card>
+
+                    {/* System Configuration */}
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>System Configuration</CardTitle>
+                            <CardDescription>Global system settings</CardDescription>
+                        </CardHeader>
+                        <CardContent className="space-y-4">
+                            <div className="flex items-center justify-between p-4 border rounded-lg">
+                                <div className="space-y-0.5">
+                                    <div className="font-medium">Maintenance Mode</div>
+                                    <div className="text-sm text-muted-foreground">Disable access for non-admin users</div>
+                                </div>
+                                <Button variant="outline">Enable</Button>
+                            </div>
+                            <div className="h-px bg-border my-4" />
+                            <div className="flex items-center justify-between p-4 border rounded-lg">
+                                <div className="space-y-0.5">
+                                    <div className="font-medium">Public Registration</div>
+                                    <div className="text-sm text-muted-foreground">Allow new users to sign up</div>
+                                </div>
+                                <Button variant="outline">Disable</Button>
+                            </div>
+                        </CardContent>
+                    </Card>
+                </div>
+            </div>
+        </div>
+    );
+}

@@ -1,0 +1,494 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Certification {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  description String?
+  icon        String?
+  provider    String? // e.g., "AWS", "Microsoft", "Google"
+  isFree      Boolean  @default(false)
+  price       Float? // Price in USD/INR
+  imageUrl    String?
+  isPublic    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  topics     Topic[]
+  users      UserCertification[]
+  questions  Question[]
+  studyPlans StudyPlan[]
+  mockTests  MockTest[]
+  blogs      Blog[]
+
+  @@index([slug])
+  @@index([isPublic])
+  @@map("certifications")
+}
+
+model Topic {
+  id              String   @id @default(cuid())
+  name            String
+  slug            String
+  description     String?
+  certificationId String
+  order           Int      @default(0) // For rearrangement
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  certification Certification @relation(fields: [certificationId], references: [id], onDelete: Cascade)
+  concepts      Concept[]
+  questions     Question[]
+  blogs         Blog[]
+
+  @@unique([certificationId, slug])
+  @@index([certificationId])
+  @@index([certificationId, order])
+  @@map("topics")
+}
+
+model Concept {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String
+  topicId     String
+  description String?
+  difficulty  String? // easy, medium, hard
+  weight      Float    @default(1.0) // Weighting for adaptive system
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  topic            Topic              @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  questions        QuestionConcept[]
+  weakConceptStats WeakConceptStats[]
+  blogs            Blog[]
+
+  @@unique([topicId, slug])
+  @@index([topicId])
+  @@map("concepts")
+}
+
+model Question {
+  id              String   @id @default(cuid())
+  question        String   @db.Text
+  type            String   @default("multiple_choice") // multiple_choice, true_false, etc.
+  difficulty      Int      @default(3) // 1-5 scale
+  topicId         String
+  certificationId String?
+  explanation     String?  @db.Text
+  referenceLinks  String[] // Array of reference URLs
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  createdBy       String? // Admin user ID
+
+  certification    Certification?    @relation(fields: [certificationId], references: [id], onDelete: SetNull)
+  topic            Topic             @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  options          QuestionOption[]
+  concepts         QuestionConcept[]
+  questionAttempts QuestionAttempt[]
+
+  @@index([topicId])
+  @@index([certificationId])
+  @@index([difficulty])
+  @@map("questions")
+}
+
+model QuestionOption {
+  id         String   @id @default(cuid())
+  questionId String
+  text       String   @db.Text
+  isCorrect  Boolean  @default(false)
+  order      Int
+  createdAt  DateTime @default(now())
+
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@index([questionId])
+  @@map("question_options")
+}
+
+model QuestionConcept {
+  id         String @id @default(cuid())
+  questionId String
+  conceptId  String
+
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  concept  Concept  @relation(fields: [conceptId], references: [id], onDelete: Cascade)
+
+  @@unique([questionId, conceptId])
+  @@index([questionId])
+  @@index([conceptId])
+  @@map("question_concepts")
+}
+
+model BlogCategory {
+  id    String @id @default(cuid())
+  name  String
+  slug  String @unique
+  blogs Blog[]
+
+  @@index([slug])
+  @@map("blog_categories")
+}
+
+model Blog {
+  id          String   @id @default(cuid())
+  title       String
+  slug        String   @unique
+  description String?  @db.Text
+  content     String   @db.Text
+  bannerImage String?
+  categoryId  String?
+  status      String   @default("published")
+  
+  // Learning Hierarchy Relations
+  certificationId String?
+  topicId         String?
+  conceptId       String?
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  category      BlogCategory?  @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  certification Certification? @relation(fields: [certificationId], references: [id], onDelete: SetNull)
+  topic         Topic?         @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  concept       Concept?       @relation(fields: [conceptId], references: [id], onDelete: SetNull)
+
+  @@index([categoryId])
+  @@index([slug])
+  @@index([status])
+  @@index([certificationId])
+  @@index([topicId])
+  @@index([conceptId])
+  @@map("blogs")
+}
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  name          String?
+  username      String?   @unique
+  passwordHash  String? // For custom auth
+  image         String?
+  emailVerified DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  role          String    @default("USER") // "USER", "ADMIN"
+
+  // Gamification
+  xp             Int       @default(0)
+  level          Int       @default(1)
+  currentStreak  Int       @default(0)
+  longestStreak  Int       @default(0)
+  lastActiveDate DateTime?
+
+  // NextAuth relations (for PrismaAdapter compatibility)
+  accounts Account[]
+  sessions Session[]
+
+  // Relations
+  certifications     UserCertification[]
+  attempts           Attempt[]
+  weakConceptStats   WeakConceptStats[]
+  dailyChallenges    DailyChallenge[]
+  leaderboardEntries Leaderboard[]
+  studyPlans         StudyPlan[]
+  analytics          UserAnalytics?
+
+  @@index([email])
+  @@index([username])
+  @@map("users")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
+
+model UserCertification {
+  id              String    @id @default(cuid())
+  userId          String
+  certificationId String
+  startedAt       DateTime  @default(now())
+  targetDate      DateTime?
+  isActive        Boolean   @default(true)
+
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  certification Certification @relation(fields: [certificationId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, certificationId])
+  @@index([userId])
+  @@index([certificationId])
+  @@map("user_certifications")
+}
+
+model Attempt {
+  id              String    @id @default(cuid())
+  userId          String
+  certificationId String?
+  topicId         String?
+  mockTestId      String?
+  type            String // "practice", "mock_test", "adaptive_retest", "daily_quiz"
+  mode            String? // "basic", "standard", "advanced", "custom"
+  totalQuestions  Int
+  correctCount    Int       @default(0)
+  score           Float?
+  timeTaken       Int? // in seconds
+  startedAt       DateTime  @default(now())
+  completedAt     DateTime?
+  isCompleted     Boolean   @default(false)
+  isPassed        Boolean   @default(false) // Backend validated pass/fail
+  passPrediction  Boolean?
+
+  user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mockTest         MockTest?         @relation(fields: [mockTestId], references: [id], onDelete: SetNull)
+  questionAttempts QuestionAttempt[]
+
+  @@index([userId])
+  @@index([certificationId])
+  @@index([topicId])
+  @@index([mockTestId])
+  @@index([type])
+  @@index([startedAt])
+  @@map("attempts")
+}
+
+model QuestionAttempt {
+  id               String   @id @default(cuid())
+  attemptId        String
+  questionId       String
+  selectedOptionId String?
+  userAnswer       String? // Text answer (alias for selectedOptionId text)
+  isCorrect        Boolean
+  timeSpent        Int? // in seconds
+  timeTaken        Int? // in seconds (alias)
+  createdAt        DateTime @default(now())
+
+  attempt  Attempt  @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@index([attemptId])
+  @@index([questionId])
+  @@index([isCorrect])
+  @@map("question_attempts")
+}
+
+model WeakConceptStats {
+  id              String    @id @default(cuid())
+  userId          String
+  conceptId       String
+  attemptCount    Int       @default(0)
+  correctCount    Int       @default(0)
+  avgTimeSpent    Float? // in seconds
+  lastAttemptedAt DateTime?
+  confusionCount  Int       @default(0) // Same wrong option repeated
+  updatedAt       DateTime  @updatedAt
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  concept Concept @relation(fields: [conceptId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, conceptId])
+  @@index([userId])
+  @@index([conceptId])
+  @@map("weak_concept_stats")
+}
+
+model DailyChallenge {
+  id          String   @id @default(cuid())
+  userId      String
+  date        DateTime @default(now())
+  questionIds String[] // Array of question IDs
+  completed   Boolean  @default(false)
+  score       Int?
+  xpEarned    Int      @default(0)
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+  @@index([userId])
+  @@index([date])
+  @@map("daily_challenges")
+}
+
+model Leaderboard {
+  id         String   @id @default(cuid())
+  userId     String
+  period     String // "daily", "weekly", "monthly"
+  periodDate DateTime // Start of period
+  rank       Int
+  score      Float // Calculated: XP + Streak + Accuracy normalized
+  xp         Int
+  streak     Int
+  accuracy   Float
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, period, periodDate])
+  @@index([period, periodDate, rank])
+  @@index([userId])
+  @@map("leaderboard")
+}
+
+model StudyPlan {
+  id              String   @id @default(cuid())
+  userId          String
+  certificationId String
+  examDate        DateTime
+  hoursPerDay     Float
+  plan            Json // Structured plan with daily topics, mock tests, etc.
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  isActive        Boolean  @default(true)
+
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  certification Certification @relation(fields: [certificationId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([certificationId])
+  @@map("study_plans")
+}
+
+model AdminUser {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String?
+  passwordHash String?
+  role         String   @default("ADMIN") // ADMIN, USER
+  image        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([email])
+  @@index([role])
+  @@map("admin_users")
+}
+
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  email     String
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([email])
+  @@index([token])
+  @@map("password_reset_tokens")
+}
+
+model UserAnalytics {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  totalAttempts   Int      @default(0)
+  overallAccuracy Float?
+  topicStats      Json? // { topicId: { accuracy, attempts, avgTime } }
+  conceptStats    Json? // { conceptId: { accuracy, attempts, avgTime } }
+  weakConcepts    Json? // Array of concept IDs with low accuracy
+  avgTime         Float? // Average time per question in seconds
+  updatedAt       DateTime @updatedAt
+  createdAt       DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("user_analytics")
+}
+
+
+
+model ContactMessage {
+  id        String   @id @default(cuid())
+  name      String
+  email     String
+  message   String   @db.Text
+  status    String   @default("unread") // "unread", "read", "replied"
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+  @@index([createdAt])
+  @@map("contact_messages")
+}
+
+model MockTest {
+  id              String   @id @default(cuid())
+  certificationId String
+  name            String
+  description     String?  @db.Text
+  totalQuestions  Int
+  timeLimit       Int? // in minutes
+  passingScore    Float    @default(70.0) // percentage
+  difficulty      String   @default("advanced") // advanced, expert, mixed
+  questionIds     String[] // Array of question IDs
+  generatedBy     String? // Admin user ID who generated it
+  isPublished     Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  certification Certification @relation(fields: [certificationId], references: [id], onDelete: Cascade)
+  attempts      Attempt[]
+
+  @@index([certificationId])
+  @@index([isPublished])
+  @@index([createdAt])
+  @@map("mock_tests")
+}
+
+// Admin Settings (Key-Value Store)
+model Setting {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     String   @db.Text
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("settings")
+}

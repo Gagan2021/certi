@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Semgrep Security Scan Report - Certifications HUB</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #0f0c29 0%, #302b63 50%, #24243e 100%);
+            min-height: 100vh;
+            color: #e0e0e0;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        
+        header {
+            text-align: center;
+            padding: 40px 20px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 20px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            margin-bottom: 30px;
+        }
+        
+        h1 {
+            font-size: 2.5rem;
+            background: linear-gradient(90deg, #00d9ff, #00ff88);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-bottom: 10px;
+        }
+        
+        .subtitle {
+            color: #888;
+            font-size: 1.1rem;
+        }
+        
+        .scan-info {
+            display: flex;
+            justify-content: center;
+            gap: 40px;
+            margin-top: 20px;
+            flex-wrap: wrap;
+        }
+        
+        .scan-info-item {
+            text-align: center;
+        }
+        
+        .scan-info-item .value {
+            font-size: 2rem;
+            font-weight: bold;
+            color: #00d9ff;
+        }
+        
+        .scan-info-item .label {
+            font-size: 0.9rem;
+            color: #888;
+        }
+        
+        .summary-cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+        
+        .summary-card {
+            background: rgba(255, 255, 255, 0.05);
+            padding: 25px;
+            border-radius: 15px;
+            text-align: center;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            transition: transform 0.3s ease;
+        }
+        
+        .summary-card:hover {
+            transform: translateY(-5px);
+        }
+        
+        .summary-card.error {
+            border-color: #ff4757;
+            box-shadow: 0 0 20px rgba(255, 71, 87, 0.2);
+        }
+        
+        .summary-card.warning {
+            border-color: #ffa502;
+            box-shadow: 0 0 20px rgba(255, 165, 2, 0.2);
+        }
+        
+        .summary-card.info {
+            border-color: #3498db;
+            box-shadow: 0 0 20px rgba(52, 152, 219, 0.2);
+        }
+        
+        .summary-card .count {
+            font-size: 3rem;
+            font-weight: bold;
+        }
+        
+        .summary-card.error .count { color: #ff4757; }
+        .summary-card.warning .count { color: #ffa502; }
+        .summary-card.info .count { color: #3498db; }
+        
+        .summary-card .label {
+            font-size: 1rem;
+            color: #888;
+            margin-top: 5px;
+        }
+        
+        .findings-section {
+            background: rgba(255, 255, 255, 0.03);
+            border-radius: 20px;
+            padding: 30px;
+            margin-bottom: 30px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .section-title {
+            font-size: 1.5rem;
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .finding-card {
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 12px;
+            padding: 20px;
+            margin-bottom: 15px;
+            border-left: 4px solid;
+            transition: all 0.3s ease;
+        }
+        
+        .finding-card:hover {
+            background: rgba(0, 0, 0, 0.5);
+            transform: translateX(5px);
+        }
+        
+        .finding-card.error { border-left-color: #ff4757; }
+        .finding-card.warning { border-left-color: #ffa502; }
+        .finding-card.info { border-left-color: #3498db; }
+        
+        .finding-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 10px;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        
+        .severity-badge {
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.75rem;
+            font-weight: bold;
+            text-transform: uppercase;
+        }
+        
+        .severity-badge.error {
+            background: rgba(255, 71, 87, 0.2);
+            color: #ff4757;
+        }
+        
+        .severity-badge.warning {
+            background: rgba(255, 165, 2, 0.2);
+            color: #ffa502;
+        }
+        
+        .severity-badge.info {
+            background: rgba(52, 152, 219, 0.2);
+            color: #3498db;
+        }
+        
+        .finding-title {
+            font-size: 1rem;
+            color: #fff;
+            font-weight: 600;
+            flex: 1;
+        }
+        
+        .finding-path {
+            font-family: 'Consolas', 'Monaco', monospace;
+            font-size: 0.85rem;
+            color: #00d9ff;
+            background: rgba(0, 217, 255, 0.1);
+            padding: 5px 10px;
+            border-radius: 5px;
+            margin-bottom: 10px;
+            display: inline-block;
+        }
+        
+        .finding-message {
+            color: #aaa;
+            font-size: 0.9rem;
+            line-height: 1.6;
+            margin-bottom: 10px;
+        }
+        
+        .finding-meta {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+            font-size: 0.8rem;
+            color: #666;
+        }
+        
+        .meta-item {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+        
+        .meta-label {
+            color: #888;
+        }
+        
+        .meta-value {
+            color: #00ff88;
+        }
+        
+        .cwe-badge {
+            background: rgba(255, 107, 107, 0.2);
+            color: #ff6b6b;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 0.75rem;
+        }
+        
+        .owasp-badge {
+            background: rgba(116, 185, 255, 0.2);
+            color: #74b9ff;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 0.75rem;
+        }
+        
+        .vulnerability-class {
+            background: rgba(162, 155, 254, 0.2);
+            color: #a29bfe;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 0.75rem;
+        }
+        
+        .category-group {
+            margin-bottom: 30px;
+        }
+        
+        .category-title {
+            font-size: 1.2rem;
+            color: #00d9ff;
+            margin-bottom: 15px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        footer {
+            text-align: center;
+            padding: 20px;
+            color: #666;
+            font-size: 0.9rem;
+        }
+        
+        .recommendation-box {
+            background: linear-gradient(135deg, rgba(0, 217, 255, 0.1), rgba(0, 255, 136, 0.1));
+            border: 1px solid rgba(0, 217, 255, 0.3);
+            border-radius: 15px;
+            padding: 25px;
+            margin-top: 30px;
+        }
+        
+        .recommendation-box h3 {
+            color: #00d9ff;
+            margin-bottom: 15px;
+        }
+        
+        .recommendation-list {
+            list-style: none;
+            padding: 0;
+        }
+        
+        .recommendation-list li {
+            padding: 8px 0;
+            padding-left: 25px;
+            position: relative;
+            color: #ccc;
+        }
+        
+        .recommendation-list li::before {
+            content: "→";
+            position: absolute;
+            left: 0;
+            color: #00ff88;
+        }
+        
+        @media (max-width: 768px) {
+            h1 { font-size: 1.8rem; }
+            .scan-info { gap: 20px; }
+            .finding-header { flex-direction: column; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🛡️ Semgrep Security Scan Report</h1>
+            <p class="subtitle">Certifications HUB - Static Code Analysis Results</p>
+            <div class="scan-info">
+                <div class="scan-info-item">
+                    <div class="value">887</div>
+                    <div class="label">Files Scanned</div>
+                </div>
+                <div class="scan-info-item">
+                    <div class="value">261</div>
+                    <div class="label">Rules Applied</div>
+                </div>
+                <div class="scan-info-item">
+                    <div class="value">40</div>
+                    <div class="label">Total Findings</div>
+                </div>
+                <div class="scan-info-item">
+                    <div class="value">v1.144.1</div>
+                    <div class="label">Semgrep Version</div>
+                </div>
+            </div>
+        </header>
+        
+        <div class="summary-cards">
+            <div class="summary-card error">
+                <div class="count">5</div>
+                <div class="label">🚨 Errors (High)</div>
+            </div>
+            <div class="summary-card warning">
+                <div class="count">29</div>
+                <div class="label">⚠️ Warnings (Medium)</div>
+            </div>
+            <div class="summary-card info">
+                <div class="count">6</div>
+                <div class="label">ℹ️ Info (Low)</div>
+            </div>
+        </div>
+        
+        <!-- Critical Findings -->
+        <div class="findings-section">
+            <h2 class="section-title">🚨 Critical & High Severity Findings</h2>
+            
+            <div class="category-group">
+                <h3 class="category-title">Hard-coded Secrets</h3>
+                
+                <div class="finding-card error">
+                    <div class="finding-header">
+                        <span class="finding-title">Generic Secret detected</span>
+                        <span class="severity-badge error">Error</span>
+                    </div>
+                    <div class="finding-path">.env:6</div>
+                    <p class="finding-message">Hard-coded credentials detected in environment file. This can expose sensitive authentication data if the file is committed to version control.</p>
+                    <div class="finding-meta">
+                        <span class="cwe-badge">CWE-798</span>
+                        <span class="owasp-badge">A07:2021</span>
+                        <span class="vulnerability-class">Hard-coded Secrets</span>
+                    </div>
+                </div>
+                
+                <div class="finding-card error">
+                    <div class="finding-header">
+                        <span class="finding-title">Generic API Key detected</span>
+                        <span class="severity-badge error">Error</span>
+                    </div>
+                    <div class="finding-path">.env.example:35</div>
+                    <p class="finding-message">API key pattern detected in example environment file. Ensure actual keys are not exposed.</p>
+                    <div class="finding-meta">
+                        <span class="cwe-badge">CWE-798</span>
+                        <span class="owasp-badge">A07:2021</span>
+                        <span class="vulnerability-class">Hard-coded Secrets</span>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="category-group">
+                <h3 class="category-title">XSS Vulnerabilities</h3>
+                
+                <div class="finding-card error">
+                    <div class="finding-header">
+                        <span class="finding-title">Insecure document.innerHTML usage</span>
+                        <span class="severity-badge error">Error</span>
+                    </div>
+                    <div class="finding-path">.next/static/chunks/main-*.js</div>
+                    <p class="finding-message">User controlled data in methods like innerHTML can lead to XSS vulnerabilities. Consider using textContent or sanitizing input.</p>
+                    <div class="finding-meta">
+                        <span class="cwe-badge">CWE-79</span>
+                        <span class="owasp-badge">A03:2021</span>
+                        <span class="vulnerability-class">Cross-Site-Scripting (XSS)</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Medium Severity Findings -->
+        <div class="findings-section">
+            <h2 class="section-title">⚠️ Medium Severity Findings</h2>
+            
+            <div class="category-group">
+                <h3 class="category-title">Cross-Site Scripting (XSS)</h3>
+                
+                <div class="finding-card warning">
+                    <div class="finding-header">
+                        <span class="finding-title">Raw HTML format injection</span>
+                        <span class="severity-badge warning">Warning</span>
+                    </div>
+                    <div class="finding-path">.next/server/app/admin/topics/page.js:1</div>
+                    <p class="finding-message">User data flows into manually-constructed HTML. This can introduce XSS vulnerabilities. Consider using a sanitization library like DOMPurify.</p>
+                    <div class="finding-meta">
+                        <span class="cwe-badge">CWE-79</span>
+                        <span class="owasp-badge">A03:2021</span>
+                        <span class="vulnerability-class">Cross-Site-Scripting (XSS)</span>
+                    </div>
+                </div>
+                
+                <div class="finding-card warning">
+                    <div class="finding-header">
+                        <span class="finding-title">dangerouslySetInnerHTML usage</span>
+                        <span class="severity-badge warning">Warning</span>
+                    </div>
+                    <div class="finding-path">.next/server/chunks/5611.js</div>
+                    <p class="finding-message">Detection of dangerouslySetInnerHTML from non-constant definition. Consider using DOMPurify to sanitize HTML content.</p>
+                    <div class="finding-meta">
+                        <span class="cwe-badge">CWE-79</span>
+                        <span class="owasp-badge">A03:2021</span>
+                        <span class="vulnerability-class">Cross-Site-Scripting (XSS)</span>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="category-group">
+                <h3 class="category-title">Prototype Pollution</h3>
+                
+                <div class="finding-card warning">
+                    <div class="finding-header">
+                        <span class="finding-title">Prototype pollution possibility</span>
+                        <span class="severity-badge warning">Warning</span>
+                    </div>
+                    <div class="finding-path">.next/server/chunks/1540.js, 6293.js, 3682-*.js</div>
+                    <p class="finding-message">Prototype polluting function detected. Consider using Object.create(null), freezing prototypes, or using Map instead of objects.</p>
+                    <div class="finding-meta">
+                        <span class="cwe-badge">CWE-915</span>
+                        <span class="owasp-badge">A08:2021</span>
+                        <span class="vulnerability-class">Mass Assignment</span>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="category-group">
+                <h3 class="category-title">Regular Expression DoS (ReDoS)</h3>
+                
+                <div class="finding-card warning">
+                    <div class="finding-header">
+                        <span class="finding-title">Non-literal RegExp usage</span>
+                        <span class="severity-badge warning">Warning</span>
+                    </div>
+                    <div class="finding-path">.next/server/chunks/4996.js, 6293.js (+ 8 more)</div>
+                    <p class="finding-message">RegExp() called with function arguments may cause ReDoS. Use hardcoded regexes or validate with a regex checking library.</p>
+                    <div class="finding-meta">
+                        <span class="cwe-badge">CWE-1333</span>
+                        <span class="owasp-badge">A05:2021</span>
+                        <span class="vulnerability-class">Denial-of-Service (DoS)</span>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="category-group">
+                <h3 class="category-title">Docker Security Misconfigurations</h3>
+                
+                <div class="finding-card warning">
+                    <div class="finding-header">
+                        <span class="finding-title">Missing no-new-privileges flag</span>
+                        <span class="severity-badge warning">Warning</span>
+                    </div>
+                    <div class="finding-path">docker-compose.yml (postgres, pgadmin, redis)</div>
+                    <p class="finding-message">Services allow privilege escalation via setuid/setgid binaries. Add 'no-new-privileges:true' in 'security_opt'.</p>
+                    <div class="finding-meta">
+                        <span class="cwe-badge">CWE-732</span>
+                        <span class="owasp-badge">A05:2021</span>
+                        <span class="vulnerability-class">Improper Authorization</span>
+                    </div>
+                </div>
+                
+                <div class="finding-card warning">
+                    <div class="finding-header">
+                        <span class="finding-title">Writable root filesystem</span>
+                        <span class="severity-badge warning">Warning</span>
+                    </div>
+                    <div class="finding-path">docker-compose.yml (postgres, pgadmin, redis)</div>
+                    <p class="finding-message">Services running with writable root filesystem. Add 'read_only: true' to prevent malicious file modifications.</p>
+                    <div class="finding-meta">
+                        <span class="cwe-badge">CWE-732</span>
+                        <span class="owasp-badge">A05:2021</span>
+                        <span class="vulnerability-class">Improper Authorization</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Low Severity Findings -->
+        <div class="findings-section">
+            <h2 class="section-title">ℹ️ Low Severity Findings (Info)</h2>
+            
+            <div class="category-group">
+                <h3 class="category-title">Unsafe Format Strings</h3>
+                
+                <div class="finding-card info">
+                    <div class="finding-header">
+                        <span class="finding-title">String concatenation in console.log</span>
+                        <span class="severity-badge info">Info</span>
+                    </div>
+                    <div class="finding-path">lib/blog-actions.ts:179, scripts/add-usernames.ts:27</div>
+                    <p class="finding-message">String concatenation with non-literal variables in logging functions. If an attacker injects format specifiers, it could forge log messages.</p>
+                    <div class="finding-meta">
+                        <span class="cwe-badge">CWE-134</span>
+                        <span class="owasp-badge">A01:2021</span>
+                        <span class="vulnerability-class">Improper Validation</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Recommendations -->
+        <div class="recommendation-box">
+            <h3>🔧 Recommended Actions</h3>
+            <ul class="recommendation-list">
+                <li><strong>Secrets Management:</strong> Use environment variables properly and ensure .env is in .gitignore. Consider using a secrets manager like HashiCorp Vault.</li>
+                <li><strong>XSS Prevention:</strong> Install DOMPurify and sanitize all user-generated HTML content before rendering. Avoid dangerouslySetInnerHTML when possible.</li>
+                <li><strong>Docker Security:</strong> Add security options to docker-compose.yml services: <code>security_opt: [no-new-privileges:true]</code> and <code>read_only: true</code></li>
+                <li><strong>RegEx Safety:</strong> Use hardcoded regular expressions instead of dynamic patterns. If dynamic patterns are needed, validate and sanitize inputs.</li>
+                <li><strong>Prototype Pollution:</strong> Use Object.freeze() on critical objects and consider using Map instead of plain objects for user-controlled data.</li>
+                <li><strong>Build Output:</strong> Most findings are in .next/ build folder - these are from dependencies. Focus on source code files for actionable fixes.</li>
+            </ul>
+        </div>
+        
+        <footer>
+            <p>Report generated on December 27, 2025 | Semgrep v1.144.1 | Scanned with --config auto</p>
+            <p>💡 Pro tip: Run <code>semgrep scan --config auto --exclude .next</code> to skip build artifacts</p>
+        </footer>
+    </div>
+</body>
+</html>
