@@ -102,6 +102,158 @@ interface AISettings {
     };
 }
 
+// Admin Management Component
+function AdminManagement() {
+    const { toast } = useToast();
+    const [searchQuery, setSearchQuery] = useState("");
+    const [searchResults, setSearchResults] = useState<any[]>([]);
+    const [admins, setAdmins] = useState<any[]>([]);
+    const [searching, setSearching] = useState(false);
+    const [loading, setLoading] = useState(false);
+
+    useEffect(() => {
+        loadAdmins();
+    }, []);
+
+    const loadAdmins = async () => {
+        try {
+            const res = await fetch("/api/admin/users?type=admins");
+            if (res.ok) {
+                const data = await res.json();
+                setAdmins(data.users || []);
+            }
+        } catch (error) {
+            console.error(error);
+        }
+    };
+
+    const searchUsers = async () => {
+        if (!searchQuery.trim()) return;
+        setSearching(true);
+        try {
+            const res = await fetch(`/api/admin/users?query=${encodeURIComponent(searchQuery)}`);
+            if (res.ok) {
+                const data = await res.json();
+                // Filter out existing admins from search results to avoid confusion
+                const users = (data.users || []).filter((u: any) => u.role !== 'ADMIN');
+                setSearchResults(users);
+            }
+        } catch (error) {
+            console.error(error);
+        } finally {
+            setSearching(false);
+        }
+    };
+
+    const toggleRole = async (userId: string, action: 'promote' | 'demote') => {
+        setLoading(true);
+        try {
+            const res = await fetch("/api/admin/users", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ userId, action }),
+            });
+
+            if (res.ok) {
+                toast({
+                    title: "Success",
+                    description: `User has been ${action}d successfully.`,
+                });
+                await loadAdmins();
+                setSearchResults([]);
+                setSearchQuery("");
+            } else {
+                const err = await res.json();
+                throw new Error(err.error || "Failed");
+            }
+        } catch (error: any) {
+            toast({
+                title: "Error",
+                description: error.message,
+                variant: "destructive",
+            });
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    return (
+        <div className="space-y-6">
+            <div className="space-y-4">
+                <Label>Add New Admin</Label>
+                <div className="flex gap-2">
+                    <Input
+                        placeholder="Search by email or name..."
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        onKeyDown={(e) => e.key === 'Enter' && searchUsers()}
+                    />
+                    <Button onClick={searchUsers} disabled={searching} variant="secondary">
+                        {searching ? <Loader2 className="h-4 w-4 animate-spin" /> : "Search"}
+                    </Button>
+                </div>
+
+                {searchResults.length > 0 && (
+                    <div className="border rounded-md p-2 space-y-2 max-h-48 overflow-y-auto">
+                        <p className="text-xs text-muted-foreground px-2 py-1">Search Results:</p>
+                        {searchResults.map(user => (
+                            <div key={user.id} className="flex items-center justify-between p-2 hover:bg-muted rounded-md border border-transparent hover:border-border">
+                                <div className="flex items-center gap-3">
+                                    <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center text-xs font-bold">
+                                        {user.name?.[0]?.toUpperCase() || user.email?.[0]?.toUpperCase()}
+                                    </div>
+                                    <div className="text-sm">
+                                        <div className="font-medium">{user.name || "Unknown"}</div>
+                                        <div className="text-xs text-muted-foreground">{user.email}</div>
+                                    </div>
+                                </div>
+                                <Button size="sm" onClick={() => toggleRole(user.id, 'promote')} disabled={loading}>
+                                    Make Admin
+                                </Button>
+                            </div>
+                        ))}
+                    </div>
+                )}
+
+                {searchQuery && searchResults.length === 0 && !searching && (
+                    <p className="text-sm text-muted-foreground italic">No non-admin users found.</p>
+                )}
+            </div>
+
+            <div className="space-y-4 pt-4 border-t">
+                <Label>Current Administrators</Label>
+                <div className="grid gap-3">
+                    {admins.map(admin => (
+                        <div key={admin.id} className="flex items-center justify-between p-3 border rounded-lg bg-card text-card-foreground shadow-sm">
+                            <div className="flex items-center gap-3">
+                                <div className="h-9 w-9 rounded-full bg-primary text-primary-foreground flex items-center justify-center font-bold">
+                                    {admin.name?.[0]?.toUpperCase() || "A"}
+                                </div>
+                                <div>
+                                    <div className="font-medium">{admin.name} {admin.email === process.env.ADMIN_EMAIL && "(You)"}</div>
+                                    <div className="text-xs text-muted-foreground">{admin.email}</div>
+                                </div>
+                            </div>
+                            <Button
+                                size="sm"
+                                variant="outline"
+                                className="text-destructive hover:bg-destructive hover:text-white border-destructive/20"
+                                onClick={() => toggleRole(admin.id, 'demote')}
+                                disabled={loading || admin.email === process.env.ADMIN_EMAIL} // Cannot demote super admin from UI easily
+                            >
+                                Remove
+                            </Button>
+                        </div>
+                    ))}
+                    {admins.length === 0 && (
+                        <p className="text-muted-foreground text-sm">No admins found (except possibly super admin).</p>
+                    )}
+                </div>
+            </div>
+        </div>
+    );
+}
+
 export default function SettingsPage() {
     const { toast } = useToast();
     const [loading, setLoading] = useState(false);
@@ -369,6 +521,18 @@ export default function SettingsPage() {
                                 <p className="text-xs text-muted-foreground">Email cannot be changed</p>
                             </div>
                             <Button>Save Profile</Button>
+                        </CardContent>
+                    </Card>
+
+
+                    {/* Admin User Management */}
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Admin User Management</CardTitle>
+                            <CardDescription>Grant or revoke admin access to users</CardDescription>
+                        </CardHeader>
+                        <CardContent className="space-y-6">
+                            <AdminManagement />
                         </CardContent>
                     </Card>
 

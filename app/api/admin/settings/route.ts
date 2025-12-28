@@ -15,7 +15,10 @@ export async function GET(request: NextRequest) {
             where: { email: session.user.email },
         });
 
-        if (!adminUser) {
+        // Allow access if user is in DB OR if matches the env ADMIN_EMAIL
+        const isEnvAdmin = process.env.ADMIN_EMAIL && session.user.email === process.env.ADMIN_EMAIL;
+
+        if (!adminUser && !isEnvAdmin) {
             return NextResponse.json({ error: "Admin access required" }, { status: 403 });
         }
 
@@ -75,7 +78,9 @@ export async function POST(request: NextRequest) {
             where: { email: session.user.email },
         });
 
-        if (!adminUser) {
+        const isEnvAdmin = process.env.ADMIN_EMAIL && session.user.email === process.env.ADMIN_EMAIL;
+
+        if (!adminUser && !isEnvAdmin) {
             return NextResponse.json({ error: "Admin access required" }, { status: 403 });
         }
 

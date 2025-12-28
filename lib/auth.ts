@@ -29,16 +29,22 @@ export const authOptions: NextAuthOptions = {
         // Lazy migration: If role is missing or USER, check AdminUser table for existing admins
         if (!userRole || userRole === "USER") {
           try {
-            const adminUser = await prisma.adminUser.findUnique({
-              where: { email: user.email || "" },
-            });
-            if (adminUser?.role === "ADMIN") {
+            // Check if email matches environment super-admin
+            if (process.env.ADMIN_EMAIL && user.email === process.env.ADMIN_EMAIL) {
               userRole = "ADMIN";
-              // Async update the user record to match
-              await prisma.user.update({
-                where: { id: user.id },
-                data: { role: "ADMIN" },
+              // Don't need to check DB if env matches
+            } else {
+              const adminUser = await prisma.adminUser.findUnique({
+                where: { email: user.email || "" },
               });
+              if (adminUser?.role === "ADMIN") {
+                userRole = "ADMIN";
+                // Async update the user record to match
+                await prisma.user.update({
+                  where: { id: user.id },
+                  data: { role: "ADMIN" },
+                });
+              }
             }
           } catch (e) {
             // Ignore error
