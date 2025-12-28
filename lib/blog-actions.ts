@@ -194,6 +194,8 @@ export async function generateBlogsWithAI(
   } catch (error: any) {
     console.error("Error generating blogs:", error);
     return { success: false, error: error.message || "Failed to generate blogs" };
+  } finally {
+    revalidatePath("/blogs");
   }
 }
 

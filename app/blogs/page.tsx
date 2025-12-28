@@ -91,6 +91,16 @@ export default async function BlogsPage() {
             </div>
           )}
 
+          {categories.length === 0 && certifications.length === 0 && (
+            <div className="flex flex-col items-center justify-center py-20 text-center border-2 border-dashed rounded-xl bg-muted/30">
+              <BookOpen className="h-16 w-16 text-muted-foreground/50 mb-4" />
+              <h3 className="text-xl font-semibold mb-2">No Content Available</h3>
+              <p className="text-muted-foreground max-w-md">
+                We are currently updating our learning resources. Check back soon for new blogs and courses.
+              </p>
+            </div>
+          )}
+
         </div>
       </div>
     </div>

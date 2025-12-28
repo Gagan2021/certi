@@ -231,6 +231,9 @@ export async function generateQuestions(formData: FormData) {
     }
 
     revalidatePath("/admin/questions");
+    revalidatePath("/mock-tests");
+    revalidatePath("/certifications");
+    revalidatePath("/");
     return {
       success: true,
       message: `Successfully generated and saved ${savedCount} question(s)`,

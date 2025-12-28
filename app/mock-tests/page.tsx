@@ -15,7 +15,10 @@ export default async function MockTestsIndexPage() {
   const certifications = await prisma.certification.findMany({
     where: {
       isPublic: true,
-      questions: { some: {} } // Only certs with questions
+      OR: [
+        { questions: { some: {} } },
+        { topics: { some: { questions: { some: {} } } } }
+      ]
     },
     include: {
       _count: {
