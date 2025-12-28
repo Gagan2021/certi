@@ -12,11 +12,78 @@ import { Loader2, Save, Bot, Sparkles, FileText, HelpCircle, BookOpen, CheckCirc
 
 // Available AI Providers
 const AI_PROVIDERS = [
-    { id: "openai", name: "OpenAI", models: ["gpt-4o", "gpt-4o-mini", "gpt-4-turbo", "gpt-3.5-turbo"] },
-    { id: "anthropic", name: "Anthropic", models: ["claude-3-5-sonnet-20241022", "claude-3-opus-20240229", "claude-3-haiku-20240307"] },
-    { id: "google", name: "Google AI", models: ["gemini-1.5-pro", "gemini-1.5-flash", "gemini-pro"] },
-    { id: "groq", name: "Groq", models: ["llama-3.1-70b-versatile", "llama-3.1-8b-instant", "mixtral-8x7b-32768"] },
-    { id: "mistral", name: "Mistral AI", models: ["mistral-large-latest", "mistral-medium-latest", "mistral-small-latest"] },
+    {
+        id: "openai",
+        name: "OpenAI",
+        models: [
+            "gpt-5-pro",
+            "gpt-5",
+            "gpt-4o",
+            "gpt-4o-mini",
+            "o1-preview",
+            "o1-mini",
+            "gpt-4-turbo",
+            "gpt-3.5-turbo"
+        ]
+    },
+    {
+        id: "anthropic",
+        name: "Anthropic",
+        models: [
+            "claude-3-5-sonnet-20241022",
+            "claude-3-5-haiku-20241022",
+            "claude-3-opus-20240229",
+            "claude-3-sonnet-20240229",
+            "claude-3-haiku-20240307"
+        ]
+    },
+    {
+        id: "google",
+        name: "Google Gemini",
+        models: [
+            "gemini-1.5-pro",
+            "gemini-1.5-flash",
+            "gemini-1.5-flash-8b",
+            "gemini-1.0-pro"
+        ]
+    },
+    {
+        id: "xai",
+        name: "xAI (Grok)",
+        models: [
+            "grok-beta",
+            "grok-vision-beta"
+        ]
+    },
+    {
+        id: "groq",
+        name: "Groq",
+        models: [
+            "llama-3.3-70b-versatile",
+            "llama-3.1-70b-versatile",
+            "llama-3.1-8b-instant",
+            "mixtral-8x7b-32768",
+            "gemma2-9b-it"
+        ]
+    },
+    {
+        id: "mistral",
+        name: "Mistral AI",
+        models: [
+            "mistral-large-latest",
+            "pixtral-12b-2409",
+            "open-mistral-nemo",
+            "open-mixtral-8x22b"
+        ]
+    },
+    {
+        id: "deepseek",
+        name: "DeepSeek",
+        models: [
+            "deepseek-chat",
+            "deepseek-coder"
+        ]
+    }
 ];
 
 // Task Types
@@ -25,6 +92,7 @@ const AI_TASKS = [
     { id: "blog", label: "Blog Generation", icon: FileText, envProvider: "AI_BLOG_GENERATION_PROVIDER", envModel: "AI_BLOG_GENERATION_MODEL" },
     { id: "question", label: "Question Generation", icon: HelpCircle, envProvider: "AI_QUESTION_GENERATION_PROVIDER", envModel: "AI_QUESTION_GENERATION_MODEL" },
     { id: "topic", label: "Topic Generation", icon: BookOpen, envProvider: "AI_TOPIC_GENERATION_PROVIDER", envModel: "AI_TOPIC_GENERATION_MODEL" },
+    { id: "verification", label: "Answer Verification (Audit)", icon: CheckCircle2, envProvider: "AI_VERIFICATION_PROVIDER", envModel: "AI_VERIFICATION_MODEL" },
 ];
 
 interface AISettings {
@@ -38,11 +106,20 @@ export default function SettingsPage() {
     const { toast } = useToast();
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
+
+    // AI Settings State
     const [aiSettings, setAiSettings] = useState<AISettings>({
-        mock: { provider: "openai", model: "gpt-4o-mini" },
-        blog: { provider: "openai", model: "gpt-4o" },
-        question: { provider: "openai", model: "gpt-4o-mini" },
-        topic: { provider: "openai", model: "gpt-4o-mini" },
+        mock: { provider: "anthropic", model: "claude-4-sonnet" },
+        blog: { provider: "anthropic", model: "claude-4-sonnet" },
+        question: { provider: "anthropic", model: "claude-4-sonnet" },
+        topic: { provider: "anthropic", model: "claude-4-sonnet" },
+        verification: { provider: "xai", model: "grok-beta" },
+    });
+
+    // System Settings State
+    const [systemSettings, setSystemSettings] = useState({
+        maintenanceMode: false,
+        publicRegistration: false,
     });
 
     // Load settings from API on mount
@@ -55,6 +132,9 @@ export default function SettingsPage() {
                     const data = await res.json();
                     if (data.aiSettings) {
                         setAiSettings(data.aiSettings);
+                    }
+                    if (data.systemSettings) {
+                        setSystemSettings(data.systemSettings);
                     }
                 }
             } catch (error) {
@@ -112,6 +192,49 @@ export default function SettingsPage() {
             });
         } finally {
             setSaving(false);
+        }
+    };
+
+    const toggleSystemSetting = async (key: 'maintenanceMode' | 'publicRegistration') => {
+        const newValue = !systemSettings[key];
+
+        // Optimistic update
+        setSystemSettings(prev => ({
+            ...prev,
+            [key]: newValue
+        }));
+
+        try {
+            const res = await fetch("/api/admin/settings", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    systemSettings: {
+                        [key]: newValue
+                    }
+                }),
+            });
+
+            if (res.ok) {
+                toast({
+                    title: "Setting Updated",
+                    description: `${key === 'maintenanceMode' ? 'Maintenance Mode' : 'Public Registration'} has been ${newValue ? 'enabled' : 'disabled'}.`,
+                });
+            } else {
+                throw new Error("Failed to update");
+            }
+        } catch (error) {
+            // Revert on error
+            setSystemSettings(prev => ({
+                ...prev,
+                [key]: !newValue
+            }));
+
+            toast({
+                title: "Error",
+                description: "Failed to update setting.",
+                variant: "destructive",
+            });
         }
     };
 
@@ -261,7 +384,12 @@ export default function SettingsPage() {
                                     <div className="font-medium">Maintenance Mode</div>
                                     <div className="text-sm text-muted-foreground">Disable access for non-admin users</div>
                                 </div>
-                                <Button variant="outline">Enable</Button>
+                                <Button
+                                    variant={systemSettings.maintenanceMode ? "destructive" : "outline"}
+                                    onClick={() => toggleSystemSetting('maintenanceMode')}
+                                >
+                                    {systemSettings.maintenanceMode ? "Disable" : "Enable"}
+                                </Button>
                             </div>
                             <div className="h-px bg-border my-4" />
                             <div className="flex items-center justify-between p-4 border rounded-lg">
@@ -269,7 +397,12 @@ export default function SettingsPage() {
                                     <div className="font-medium">Public Registration</div>
                                     <div className="text-sm text-muted-foreground">Allow new users to sign up</div>
                                 </div>
-                                <Button variant="outline">Disable</Button>
+                                <Button
+                                    variant={systemSettings.publicRegistration ? "default" : "outline"}
+                                    onClick={() => toggleSystemSetting('publicRegistration')}
+                                >
+                                    {systemSettings.publicRegistration ? "Disable" : "Enable"}
+                                </Button>
                             </div>
                         </CardContent>
                     </Card>

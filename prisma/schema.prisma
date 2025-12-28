@@ -29,6 +29,7 @@ model Certification {
   questions  Question[]
   studyPlans StudyPlan[]
   mockTests  MockTest[]
+  attempts   Attempt[]
   blogs      Blog[]
 
   @@index([slug])
@@ -91,6 +92,11 @@ model Question {
   updatedAt       DateTime @updatedAt
   createdBy       String? // Admin user ID
 
+  // Verification Audit Fields
+  verificationStatus String   @default("pending") // pending, correct, incorrect, ambiguous
+  verificationNote   String?  @db.Text
+  verifiedAt         DateTime?
+
   certification    Certification?    @relation(fields: [certificationId], references: [id], onDelete: SetNull)
   topic            Topic             @relation(fields: [topicId], references: [id], onDelete: Cascade)
   options          QuestionOption[]
@@ -100,6 +106,7 @@ model Question {
   @@index([topicId])
   @@index([certificationId])
   @@index([difficulty])
+  @@index([verificationStatus])
   @@map("questions")
 }
 
@@ -287,6 +294,7 @@ model Attempt {
   passPrediction  Boolean?
 
   user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  certification    Certification?    @relation(fields: [certificationId], references: [id], onDelete: SetNull)
   mockTest         MockTest?         @relation(fields: [mockTestId], references: [id], onDelete: SetNull)
   questionAttempts QuestionAttempt[]
 

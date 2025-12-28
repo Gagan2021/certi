@@ -125,8 +125,8 @@ export default function UpcomingPage() {
             <CardContent>
               <p className="text-sm text-muted-foreground">
                 Have a feature request? We'd love to hear from you. Contact us at{" "}
-                <a href="mailto:support@example.com" className="text-primary hover:underline">
-                  support@example.com
+                <a href="mailto:chaudharygagn661@gmail.com" className="text-primary hover:underline">
+                  chaudharygagan661@gmail.com
                 </a>
               </p>
             </CardContent>

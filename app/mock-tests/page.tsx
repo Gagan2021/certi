@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
-import { BrainCircuit, BookOpen, ChevronRight, GraduationCap } from "lucide-react";
+import { BrainCircuit, BookOpen, ChevronRight, GraduationCap, FileCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 export const metadata = {
@@ -72,16 +72,13 @@ export default async function MockTestsIndexPage() {
                       </span>
                       <span className="font-semibold">{cert._count.questions} Questions</span>
                     </div>
-                    {/* Future: Show number of defined mock tests if we create them */}
-                    {/* 
-                                <div className="flex items-center justify-between text-sm text-foreground/80 bg-muted/30 p-2 rounded">
-                                    <span className="flex items-center gap-2">
-                                        <FileCheck className="h-4 w-4" />
-                                        Exam Sets
-                                    </span>
-                                    <span className="font-semibold">{cert._count.mockTests} Available</span>
-                                </div>
-                                */}
+                    <div className="flex items-center justify-between text-sm text-foreground/80 bg-muted/30 p-2 rounded">
+                      <span className="flex items-center gap-2">
+                        <FileCheck className="h-4 w-4 text-secondary-foreground" />
+                        Exam Sets
+                      </span>
+                      <span className="font-semibold">{cert._count.mockTests} Available</span>
+                    </div>
                   </div>
 
                   <Button className="w-full mt-6 group-hover:bg-primary group-hover:text-primary-foreground" variant="secondary">

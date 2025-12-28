@@ -1,19 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
 import { z } from "zod";
-import OpenAI from "openai";
 import { randomUUID } from "crypto";
 import { withRateLimit } from "@/lib/rate-limit";
-import { requireAdminAuth } from "@/lib/admin-guard";
+import { getAIConfig, generateAICompletion } from "@/lib/ai-client";
 
 const generateMockTestSchema = z.object({
   certificationId: z.string().min(1),
   totalQuestions: z.number().min(5).max(100).default(50),
-  difficulty: z.enum(["easy", "medium", "hard", "expert"]).default("medium"),
-});
-
-const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY,
+  difficulty: z.enum(["easy", "medium", "hard", "expert", "mixed"]).default("medium"),
 });
 
 interface GeneratedQuestion {
@@ -29,9 +26,11 @@ export async function POST(req: NextRequest) {
     const rateLimitError = await withRateLimit(req, "aiGeneration");
     if (rateLimitError) return rateLimitError;
 
-    // Admin authorization
-    const authResult = await requireAdminAuth();
-    if (!authResult.success) return authResult.error;
+    const session = await getServerSession(authOptions);
+
+    if (!session?.user?.email) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
 
     const body = await req.json();
     const validatedData = generateMockTestSchema.parse(body);
@@ -57,7 +56,7 @@ export async function POST(req: NextRequest) {
 
     // Get user for tracking
     const user = await prisma.user.findUnique({
-      where: { email: authResult.session.user.email },
+      where: { email: session.user.email },
     });
 
     // Get topics and concepts for context
@@ -66,11 +65,12 @@ export async function POST(req: NextRequest) {
       .join("\n");
 
     // Difficulty mapping for AI
-    const difficultyMap = {
+    const difficultyMap: Record<string, string> = {
       easy: "beginner/foundational",
       medium: "intermediate/professional",
       hard: "advanced/expert",
       expert: "expert/mastery level",
+      mixed: "mixed difficulty levels",
     };
 
     // Count existing mock tests for this certification to generate sequential name
@@ -79,34 +79,40 @@ export async function POST(req: NextRequest) {
     });
 
     const mockNumber = existingMocksCount + 1;
-    const mockTestName = `Mock Test ${mockNumber}`; // e.g. "Mock Test 1"
+    let mockTestName = `Mock Test ${mockNumber}`; // e.g. "Mock Test 1"
+
+    // Get AI Config
+    const aiConfig = await getAIConfig("mock");
 
     // Generate mock test description
-    const descriptionResponse = await openai.chat.completions.create({
-      model: "gpt-4o-mini",
-      messages: [
+    let mockTestDescription = `${validatedData.difficulty.charAt(0).toUpperCase() + validatedData.difficulty.slice(1)} level mock test for ${certification.name} with ${validatedData.totalQuestions} AI-generated questions`;
+
+    try {
+      const description = await generateAICompletion(aiConfig, [
         {
           role: "user",
           content: `Create a brief, professional description for a mock test for ${certification.name} certification.
-          Difficulty Level: ${difficultyMap[validatedData.difficulty]}
-          Number of Questions: ${validatedData.totalQuestions}
-          The description should be 1-2 sentences highlighting the test's purpose, difficulty level, and what it covers.
-          Return only the description, nothing else.`,
-        },
-      ],
-      max_tokens: 150,
-    });
+            Difficulty Level: ${difficultyMap[validatedData.difficulty]}
+            Number of Questions: ${validatedData.totalQuestions}
+            The description should be 1-2 sentences highlighting the test's purpose, difficulty level, and what it covers.
+            Return only the description, nothing else.`
+        }
+      ], { maxTokens: 150 });
 
-    const mockTestDescription =
-      descriptionResponse.choices[0]?.message?.content?.trim() ||
-      `${validatedData.difficulty.charAt(0).toUpperCase() + validatedData.difficulty.slice(1)} level mock test for ${certification.name} with ${validatedData.totalQuestions} AI-generated questions`;
+      if (description) {
+        mockTestDescription = description.trim();
+      }
+    } catch (e) {
+      console.warn("Failed to generate description with AI, using default.", e);
+    }
 
     // Generate questions using AI
     console.log(`Generating ${validatedData.totalQuestions} questions for ${certification.name}...`);
 
     const generatedQuestions = await generateQuestionsWithAI(
+      aiConfig,
       certification.name,
-      topicsList,
+      certification.topics,
       validatedData.totalQuestions,
       validatedData.difficulty,
       difficultyMap[validatedData.difficulty]
@@ -120,38 +126,33 @@ export async function POST(req: NextRequest) {
     }
 
     // Save questions to database
+    // ... rest of the function ...
+
+    // (Note: ensure saveGeneratedQuestions is compatible or updated if needed, but it takes GeneratedQuestion[] which we will return)
     const savedQuestions = await saveGeneratedQuestions(
       generatedQuestions,
       validatedData.certificationId,
       validatedData.difficulty
     );
 
-    // Create mock test using raw SQL (Prisma client workaround)
+    // ... create mock test ...
     const mockTestId = randomUUID();
     const questionIdArray = savedQuestions.map((q) => q.id);
 
-    await prisma.$executeRaw`
-      INSERT INTO "public"."mock_tests" 
-      ("id", "certificationId", "name", "description", "totalQuestions", "timeLimit", "passingScore", "difficulty", "questionIds", "generatedBy", "isPublished", "createdAt", "updatedAt")
-      VALUES 
-      (${mockTestId}, ${validatedData.certificationId}, ${mockTestName}, ${mockTestDescription}, ${savedQuestions.length}, ${Math.ceil((savedQuestions.length / 60) * 90)}, 90, ${validatedData.difficulty}, ${questionIdArray}, ${user?.id || null}, true, NOW(), NOW())
-    `;
-
-    const mockTest = {
-      id: mockTestId,
-      certificationId: validatedData.certificationId,
-      name: mockTestName,
-      description: mockTestDescription,
-      totalQuestions: savedQuestions.length,
-      timeLimit: Math.ceil((savedQuestions.length / 60) * 90),
-      passingScore: 90,
-      difficulty: validatedData.difficulty,
-      questionIds: questionIdArray,
-      generatedBy: user?.id || null,
-      isPublished: true,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    };
+    const mockTest = await prisma.mockTest.create({
+      data: {
+        certificationId: validatedData.certificationId,
+        name: mockTestName,
+        description: mockTestDescription,
+        totalQuestions: savedQuestions.length,
+        timeLimit: Math.ceil((savedQuestions.length / 60) * 90),
+        passingScore: 70, // Standard passing score
+        difficulty: validatedData.difficulty,
+        questionIds: questionIdArray,
+        generatedBy: user?.id,
+        isPublished: false,
+      }
+    });
 
     return NextResponse.json(
       {
@@ -162,6 +163,7 @@ export async function POST(req: NextRequest) {
       { status: 201 }
     );
   } catch (error) {
+    // ... error handling ...
     if (error instanceof z.ZodError) {
       return NextResponse.json(
         { error: "Invalid input", details: error.errors },
@@ -180,92 +182,188 @@ export async function POST(req: NextRequest) {
 }
 
 async function generateQuestionsWithAI(
+  aiConfig: any,
   certificationName: string,
-  topicsList: string,
+  topics: any[],
   totalQuestions: number,
   difficulty: string,
   difficultyLevel: string
 ): Promise<GeneratedQuestion[]> {
-  try {
-    const prompt = `Generate ${totalQuestions} multiple-choice questions for the ${certificationName} certification at ${difficultyLevel} difficulty level.
+  const generatedQuestions: GeneratedQuestion[] = [];
+  const BATCH_SIZE = 5;
 
-Topics and Concepts to cover:
-${topicsList}
+  // 1. Flatten Topics & Concepts to create a detailed curriculum
+  // Format: { topicName: string, conceptName: string }
+  let conceptPool: Array<{ topicName: string; conceptName: string }> = [];
 
-Requirements:
-1. Each question should be realistic and based on actual exam patterns
-2. Difficulty level: ${difficultyLevel}
-3. Each question must have exactly 4 options (A, B, C, D)
-4. Only ONE option should be correct
-5. Include detailed explanations for each question
-6. Questions should cover different topics and concepts
-7. Make questions practical and scenario-based where possible
-
-Return ONLY a valid JSON array with this exact format, no other text:
-[
-  {
-    "question": "Question text here?",
-    "options": ["Option A", "Option B", "Option C", "Option D"],
-    "correctAnswer": 0,
-    "explanation": "Detailed explanation of why this is correct and why others are wrong"
-  }
-]
-
-Important: Return ONLY the JSON array, no markdown, no code blocks, no extra text.`;
-
-    const response = await openai.chat.completions.create({
-      model: "gpt-4o-mini",
-      messages: [
-        {
-          role: "user",
-          content: prompt,
-        },
-      ],
-      temperature: 0.7,
-      max_tokens: 4000,
-    });
-
-    const content = response.choices[0]?.message?.content;
-    if (!content) {
-      throw new Error("No response from OpenAI");
+  topics.forEach(t => {
+    if (t.concepts && t.concepts.length > 0) {
+      t.concepts.forEach((c: any) => {
+        conceptPool.push({ topicName: t.name, conceptName: c.name });
+      });
+    } else {
+      // Fallback if topic has no concepts
+      conceptPool.push({ topicName: t.name, conceptName: "Core Principles" });
     }
+  });
 
-    // Parse JSON response
-    let questions: GeneratedQuestion[];
+  // Shuffle the pool to ensure random coverage
+  // Fisher-Yates shuffle
+  for (let i = conceptPool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [conceptPool[i], conceptPool[j]] = [conceptPool[j], conceptPool[i]];
+  }
+
+  // 2. Select Targets for this specific Mock Test
+  const targets: Array<{ topicName: string; conceptName: string }> = [];
+  for (let i = 0; i < totalQuestions; i++) {
+    // Cycle through the pool if we need more questions than concepts
+    targets.push(conceptPool[i % conceptPool.length]);
+  }
+
+  // Helper to process a single question generation
+  const generateSingleQuestion = async (target: { topicName: string, conceptName: string }): Promise<GeneratedQuestion | null> => {
     try {
-      // Try to extract JSON array from the response
-      const jsonMatch = content.match(/\[[\s\S]*\]/);
-      if (!jsonMatch) {
-        throw new Error("No JSON array found in response");
+      const prompt = JSON.stringify({
+        system_instruction: {
+          role: "Senior Certification Instructor & Exam Setter",
+          tone: "Strict, Technical, No-Fluff, Detail-Oriented",
+          objective: `Prepare the user for ${certificationName} by generating content that is 30% HARDER than the actual exam. Focus on deep internal logic, failing scenarios, and edge cases. Make distractors EXTREMELY confusing - they should look 99% correct but fail on a technicality.`
+        },
+        user_request: {
+          target_exam: certificationName,
+          target_topic: target.topicName,
+          specific_concept_focus: target.conceptName,
+          difficulty_level: difficultyLevel,
+          request_type: "COMPLEX_SCENARIO_ONLY"
+        },
+        generation_rules: {
+          length_constraint: "The scenario MUST be 4-6 lines long. Provide rich context, constraints, and environmental details.",
+          question_style: "NO direct questions. Use 'Given this scenario, what is the optimal solution?' format.",
+          depth_control: {
+            include_basic_definition: false, // Skip basics, we need advanced
+            include_architecture_diagram_description: true,
+            include_hard_limits_quotas: true,
+            include_confusing_similar_services: true
+          },
+          question_logic: {
+            scenario_complexity: "Extremely High (Multi-step troubleshooting with constraint conflict)",
+            distractor_quality: "All options must feel like 'The Right Answer' to a junior engineer. Use common misconceptions, deprecated features, or subtle configuration errors. NO obvious wrong answers (like 'Restart the server').",
+            twist_factor: "Mandatory: Include at least one constraint (budget, time, region, legacy compatibility) that rules out the standard 'best practice' answer."
+          }
+        },
+        output_format: {
+          requirement: "Return ONLY a valid JSON object. No markdown formatting, no code blocks, no intro/outro text.",
+          response_structure: {
+            concept_breakdown: `In-depth analysis of ${target.conceptName} within ${target.topicName}.`,
+            critical_edge_cases: "List of 3-4 scenarios where this service/concept fails or behaves unexpectedly.",
+            exam_trap_alert: "What specific keywords (or lack thereof) changes the answer?",
+            practice_question: {
+              scenario: "A 4-6 line complex real-world problem statement involving architecture, failure, or security constraints. (Must be a string)",
+              options: ["A", "B", "C", "D"],
+              correct_answer: "Option X",
+              justification: "Why X is correct AND why others are wrong (technical reasoning)."
+            }
+          }
+        }
+      });
+
+      const content = await generateAICompletion(aiConfig, [
+        { role: "user", content: prompt }
+      ], { maxTokens: 2500 }); // Increased tokens for longer scenarios
+
+      if (!content) return null;
+
+      // Robust JSON Extraction
+      let text = content.trim();
+      text = text.replace(/```json\n?/g, "").replace(/```\n?/g, "");
+
+      let jsonString = text;
+      const firstOpen = text.indexOf('{');
+      const lastClose = text.lastIndexOf('}');
+
+      if (firstOpen !== -1 && lastClose !== -1 && lastClose > firstOpen) {
+        jsonString = text.substring(firstOpen, lastClose + 1);
       }
-      questions = JSON.parse(jsonMatch[0]);
-    } catch (parseError) {
-      console.error("Failed to parse OpenAI response:", content);
-      throw new Error("Failed to parse generated questions");
+
+      let data;
+      try {
+        data = JSON.parse(jsonString);
+      } catch (e) {
+        console.warn("JSON Parse Error on content:", jsonString.substring(0, 200) + "...");
+        return null;
+      }
+
+      // Normalize structure (AI sometimes omits the outer "response_structure" key)
+      let pq, meta;
+      if (data?.response_structure?.practice_question) {
+        pq = data.response_structure.practice_question;
+        meta = data.response_structure;
+      } else if (data?.practice_question) {
+        pq = data.practice_question;
+        meta = data;
+      } else {
+        return null;
+      }
+
+      // Map Correct Answer "Option A" -> 0
+      let answerIdx = 0;
+      if (typeof pq.correct_answer === 'string') {
+        const lower = pq.correct_answer.toLowerCase();
+        if (lower.includes('option a') || lower.startsWith('a')) answerIdx = 0;
+        else if (lower.includes('option b') || lower.startsWith('b')) answerIdx = 1;
+        else if (lower.includes('option c') || lower.startsWith('c')) answerIdx = 2;
+        else if (lower.includes('option d') || lower.startsWith('d')) answerIdx = 3;
+        else {
+          const idx = pq.options.findIndex((o: string) => o === pq.correct_answer);
+          if (idx !== -1) answerIdx = idx;
+        }
+      }
+
+      // Combine metadata for rich explanation
+      const richExplanation = `
+### Concept Breakdown
+${meta.concept_breakdown || 'Advanced concept analysis provided.'}
+
+### Critical Edge Cases
+${meta.critical_edge_cases || 'Specific edge cases and failure modes.'}
+
+### Exam Trap Alert
+${meta.exam_trap_alert || 'Watch out for specific constraints.'}
+
+### Answer Justification
+${pq.justification}
+        `.trim();
+
+      return {
+        question: pq.scenario,
+        options: pq.options,
+        correctAnswer: answerIdx,
+        explanation: richExplanation
+      };
+
+    } catch (e) {
+      console.warn("Failed to generate single question", e);
+      return null;
+    }
+  };
+
+  // Loop to generate questions
+  for (let i = 0; i < totalQuestions; i += BATCH_SIZE) {
+    const batchPromises = [];
+    for (let j = 0; j < BATCH_SIZE && i + j < totalQuestions; j++) {
+      // Use our pre-calculated targets
+      const target = targets[i + j];
+      batchPromises.push(generateSingleQuestion(target));
     }
 
-    // Validate questions
-    const validatedQuestions = questions.filter((q) => {
-      return (
-        q.question &&
-        Array.isArray(q.options) &&
-        q.options.length === 4 &&
-        typeof q.correctAnswer === "number" &&
-        q.correctAnswer >= 0 &&
-        q.correctAnswer < 4 &&
-        q.explanation
-      );
+    const results = await Promise.all(batchPromises);
+    results.forEach(q => {
+      if (q) generatedQuestions.push(q);
     });
-
-    if (validatedQuestions.length === 0) {
-      throw new Error("No valid questions generated");
-    }
-
-    return validatedQuestions.slice(0, totalQuestions);
-  } catch (error) {
-    console.error("Error generating questions with AI:", error);
-    throw error;
   }
+
+  return generatedQuestions;
 }
 
 async function saveGeneratedQuestions(
@@ -274,11 +372,12 @@ async function saveGeneratedQuestions(
   difficulty: string
 ): Promise<Array<{ id: string }>> {
   try {
-    const difficultyMap = {
+    const difficultyMap: Record<string, number> = {
       easy: 1,
       medium: 3,
       hard: 4,
       expert: 5,
+      mixed: 3,
     };
 
     // Get or create a default topic for AI-generated questions
@@ -308,7 +407,7 @@ async function saveGeneratedQuestions(
         data: {
           question: q.question,
           type: "multiple_choice",
-          difficulty: difficultyMap[difficulty as keyof typeof difficultyMap] || 3,
+          difficulty: difficultyMap[difficulty] || 3,
           topicId: topic.id,
           certificationId,
           explanation: q.explanation,

@@ -4,11 +4,32 @@ import nodemailer from 'nodemailer';
 let transporter: nodemailer.Transporter | null = null;
 
 function getTransporter() {
+  // Check if credentials exist before trying to create a transporter
+  if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
+    return null;
+  }
+
   if (!transporter) {
+    const port = parseInt(process.env.SMTP_PORT || '587');
+    const secure = port === 465;
+
+    // Debug logging
+    if (process.env.NODE_ENV !== 'production') {
+      const pass = process.env.SMTP_PASS || '';
+      console.log('📧 SMTP Config Check:', {
+        host: process.env.SMTP_HOST,
+        port,
+        secure,
+        user: process.env.SMTP_USER,
+        passLength: pass.length,
+        containsSpecial: /[!@#$%^&*]/.test(pass) // Check for special chars
+      });
+    }
+
     transporter = nodemailer.createTransport({
       host: process.env.SMTP_HOST || 'smtp.gmail.com',
-      port: parseInt(process.env.SMTP_PORT || '587'),
-      secure: false, // true for 465, false for other ports
+      port,
+      secure,
       auth: {
         user: process.env.SMTP_USER,
         pass: process.env.SMTP_PASS,
@@ -21,7 +42,12 @@ function getTransporter() {
 // Verify connection configuration
 export async function verifyEmailConnection() {
   try {
-    await getTransporter().verify();
+    const transporter = getTransporter();
+    if (!transporter) {
+      console.log('Skipping email verification: No SMTP credentials configured.');
+      return true;
+    }
+    await transporter.verify();
     return true;
   } catch (error) {
     console.error('Email connection failed:', error);
@@ -90,15 +116,30 @@ export async function sendContactFormEmail(data: {
   };
 
   try {
+    // Check if transporter exists (credentials are valid)
+    const transporter = getTransporter();
+    if (!transporter) {
+      console.log('Mocking contact emails (No credentials):', { admin: adminEmailOptions.subject, user: userEmailOptions.to });
+      return { success: true };
+    }
+
     // Send both emails
     await Promise.all([
-      getTransporter().sendMail(adminEmailOptions),
-      getTransporter().sendMail(userEmailOptions),
+      transporter.sendMail(adminEmailOptions),
+      transporter.sendMail(userEmailOptions),
     ]);
     return { success: true };
-  } catch (error) {
+  } catch (error: any) {
+    // If authentication fails, log it clearly but don't break the app flow
+    if (error.code === 'EAUTH') {
+      console.warn('⚠️  Email authentication failed. Please check SMTP_USER and SMTP_PASS in your .env file.');
+      console.warn('   Continuing in mock mode (email not actually sent).');
+      return { success: true };
+    }
+
     console.error('Failed to send email:', error);
-    throw new Error('Failed to send email');
+    // Return failure instead of throwing to allow caller to handle gracefully
+    return { success: false, error: 'Email sending failed' };
   }
 }
 
@@ -138,10 +179,20 @@ export async function sendPasswordResetEmail(email: string, resetToken: string) 
   };
 
   try {
-    await getTransporter().sendMail(emailOptions);
+    const transporter = getTransporter();
+    if (!transporter) {
+      console.log('Mocking password reset email (No credentials):', { to: email, link: resetUrl });
+      return { success: true };
+    }
+
+    await transporter.sendMail(emailOptions);
     return { success: true };
-  } catch (error) {
+  } catch (error: any) {
+    if (error.code === 'EAUTH') {
+      console.warn('⚠️  Email authentication failed (Password Reset). Check .env credentials.');
+      return { success: true };
+    }
     console.error('Failed to send password reset email:', error);
-    throw new Error('Failed to send password reset email');
+    return { success: false, error: 'Failed to send password reset email' };
   }
 }

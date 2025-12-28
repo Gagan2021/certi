@@ -43,13 +43,14 @@ export default async function DefinedMockTestPage({ params }: Props) {
     if (!mockTest) return notFound();
 
     // Fetch the specific questions for this mock test
-    // Prisma workaround: We stored questionIds in a string array
     const questions = await prisma.question.findMany({
         where: {
             id: { in: mockTest.questionIds }
         },
         include: {
-            options: true,
+            options: {
+                orderBy: { order: 'asc' } // Ensure options are always stable (A, B, C, D)
+            },
             concepts: { select: { conceptId: true } }
         }
     });
@@ -63,25 +64,37 @@ export default async function DefinedMockTestPage({ params }: Props) {
         )
     }
 
-    // Transform questions
-    const transformedQuestions = questions.map(q => ({
-        id: q.id,
-        question: q.question,
-        difficulty: DIFFICULTY_MAP[q.difficulty] || "Medium",
-        explanation: q.explanation,
-        options: q.options.map(opt => ({
+    // Transform questions with Shuffled Options
+    const transformedQuestions = questions.map(q => {
+        // Create options map
+        const options = q.options.map(opt => ({
             id: opt.id,
             text: opt.text,
             isCorrect: opt.isCorrect,
             order: opt.order
-        })),
-        concepts: q.concepts
-    }));
+        }));
 
-    // For a defined mock, we might want to preserve the order if desired?
-    // Current schema doesn't store order in `questionIds`, but we can shuffle or keep DB order.
-    // Usually mocks are randomized or fixed? Let's just shuffle or keep them as is.
-    // Since `findMany` doesn't guarantee order based on `in` array, it's effectively random-ish.
+        // Shuffle Options (Fisher-Yates)
+        for (let i = options.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [options[i], options[j]] = [options[j], options[i]];
+        }
+
+        return {
+            id: q.id,
+            question: q.question,
+            difficulty: DIFFICULTY_MAP[q.difficulty] || "Medium",
+            explanation: q.explanation,
+            options: options,
+            concepts: q.concepts
+        };
+    });
+
+    // Randomize Question Sequence (Fisher-Yates Shuffle)
+    for (let i = transformedQuestions.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [transformedQuestions[i], transformedQuestions[j]] = [transformedQuestions[j], transformedQuestions[i]];
+    }
 
     return (
         <div className="min-h-screen bg-background">

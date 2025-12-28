@@ -2,14 +2,8 @@
 
 import { requireAdmin } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
-import OpenAI from "openai";
 import { revalidatePath } from "next/cache";
-
-const openai = process.env.OPENAI_API_KEY
-  ? new OpenAI({
-    apiKey: process.env.OPENAI_API_KEY,
-  })
-  : null;
+import { getAIConfig, generateAICompletion } from "@/lib/ai-client";
 
 interface QuestionOption {
   text: string;
@@ -27,23 +21,15 @@ interface GeneratedQuestion {
 export async function generateQuestions(formData: FormData) {
   await requireAdmin();
 
-  // Check if OpenAI API key is set
-  if (!openai || !process.env.OPENAI_API_KEY) {
-    return {
-      success: false,
-      message: "OpenAI API key is not configured. Please set OPENAI_API_KEY in .env file",
-    };
-  }
-
   const certificationId = formData.get("certificationId") as string;
-  const topicIds = formData.getAll("topicIds") as string[]; // Changed to topicIds (array)
+  const topicIds = formData.getAll("topicIds") as string[];
   const conceptIds = formData.getAll("conceptIds") as string[];
   const difficulty = parseInt(formData.get("difficulty") as string);
   const count = parseInt(formData.get("count") as string);
   const instructions = formData.get("instructions") as string;
 
   // Validate inputs
-  if (!certificationId || topicIds.length === 0 || !count || isNaN(difficulty) || isNaN(count)) { // Updated validation
+  if (!certificationId || topicIds.length === 0 || !count || isNaN(difficulty) || isNaN(count)) {
     return {
       success: false,
       message: "Please fill all required fields correctly",
@@ -52,14 +38,14 @@ export async function generateQuestions(formData: FormData) {
 
   try {
     // Get certification and topic details
-    const [certification, topics, concepts] = await Promise.all([ // Changed 'topic' to 'topics'
+    const [certification, topics, concepts] = await Promise.all([
       prisma.certification.findUnique({
         where: { id: certificationId },
         select: { name: true },
       }),
-      prisma.topic.findMany({ // Changed to findMany
-        where: { id: { in: topicIds } }, // Use topicIds array
-        select: { id: true, name: true }, // Select id and name
+      prisma.topic.findMany({
+        where: { id: { in: topicIds } },
+        select: { id: true, name: true },
       }),
       conceptIds.length > 0
         ? prisma.concept.findMany({
@@ -69,12 +55,12 @@ export async function generateQuestions(formData: FormData) {
         : Promise.resolve([]),
     ]);
 
-    if (!certification || topics.length === 0) { // Updated validation
+    if (!certification || topics.length === 0) {
       return { success: false, message: "Invalid certification or topic(s)" };
     }
 
     // Build prompt
-    const topicNames = topics.map((t) => t.name).join(", "); // Get topic names
+    const topicNames = topics.map((t) => t.name).join(", ");
     const conceptNames = concepts.map((c) => c.name).join(", ");
 
     const prompt = `Generate ${count} multiple choice questions for the ${certification.name} certification.
@@ -112,26 +98,17 @@ export async function generateQuestions(formData: FormData) {
     - Options are plausible distractors
     - Return ONLY valid JSON, no markdown formatting`;
 
-    // Call OpenAI API
-    const completion = await openai.chat.completions.create({
-      model: "gpt-4o-mini",
-      messages: [
-        {
-          role: "system",
-          content: "You are an expert at creating certification exam questions. You MUST return ONLY a valid JSON array, no markdown code blocks, no explanations, no text before or after - just the raw JSON array starting with [ and ending with ].",
-        },
-        {
-          role: "user",
-          content: prompt,
-        },
-      ],
-      temperature: 0.7,
-      max_tokens: 4000,
-    });
+    // Get AI Config
+    const aiConfig = await getAIConfig("question");
 
-    const responseContent = completion.choices[0]?.message?.content;
+    // Call AI API
+    const responseContent = await generateAICompletion(aiConfig, [
+      { role: "system", content: "You are an expert at creating certification exam questions. You MUST return ONLY a valid JSON array, no markdown code blocks, no explanations, no text before or after - just the raw JSON array starting with [ and ending with ]." },
+      { role: "user", content: prompt }
+    ], { maxTokens: 4000 });
+
     if (!responseContent) {
-      return { success: false, message: "No response from OpenAI" };
+      return { success: false, message: "No response from AI" };
     }
 
     // Parse response - extract JSON array
@@ -197,7 +174,7 @@ export async function generateQuestions(formData: FormData) {
     // Fallback topic ID (first one selected)
     const defaultTopicId = topicIds[0];
 
-    for (const q of validQuestions.slice(0, count)) { // Use validQuestions
+    for (const q of validQuestions.slice(0, count)) {
       try {
         // Ensure exactly one correct answer
         const options = q.options.map((opt: any, index: number) => ({
@@ -261,23 +238,9 @@ export async function generateQuestions(formData: FormData) {
     };
   } catch (error: any) {
     console.error("Error generating questions:", error);
-
-    // Provide more specific error messages
-    let errorMessage = "Failed to generate questions";
-
-    if (error.message?.includes("API key")) {
-      errorMessage = "Invalid OpenAI API key. Please check your .env file.";
-    } else if (error.message?.includes("rate limit")) {
-      errorMessage = "OpenAI API rate limit exceeded. Please try again later.";
-    } else if (error.message?.includes("insufficient_quota")) {
-      errorMessage = "OpenAI API quota exceeded. Please check your account balance.";
-    } else if (error.message) {
-      errorMessage = error.message;
-    }
-
     return {
       success: false,
-      message: errorMessage,
+      message: error.message || "Failed to generate questions",
     };
   }
 }

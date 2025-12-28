@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useSession, signOut } from "next-auth/react";
 import { Button } from "@/components/ui/button";
-import { BookOpen, Trophy, BarChart3, User, LogOut } from "lucide-react";
+import { BookOpen, Trophy, BarChart3, User, LogOut, Menu } from "lucide-react";
+
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -23,6 +24,7 @@ export function Navbar() {
           <span className="text-xl font-bold">CertPlatform</span>
         </Link>
 
+        {/* Desktop Nav */}
         <div className="hidden md:flex items-center space-x-6">
           <Link href="/" className="text-sm font-medium hover:text-primary transition-colors">
             Home
@@ -33,12 +35,8 @@ export function Navbar() {
           <Link href="/certifications" className="text-sm font-medium hover:text-primary transition-colors">
             Certifications
           </Link>
-
-          <Link href="/contact" className="text-sm font-medium hover:text-primary transition-colors">
-            Contact
-          </Link>
-          <Link href="/about" className="text-sm font-medium hover:text-primary transition-colors">
-            About
+          <Link href="/mock-tests" className="text-sm font-medium hover:text-primary transition-colors">
+            Mock Tests
           </Link>
 
           {session?.user && (
@@ -52,9 +50,18 @@ export function Navbar() {
               </Link>
             </>
           )}
+
+          <Link href="/contact" className="text-sm font-medium hover:text-primary transition-colors">
+            Contact
+          </Link>
+          <Link href="/about" className="text-sm font-medium hover:text-primary transition-colors">
+            About
+          </Link>
         </div>
 
         <div className="flex items-center space-x-4">
+
+
           {status === "loading" ? (
             <div className="h-8 w-8 animate-pulse bg-muted rounded" />
           ) : session?.user ? (
@@ -99,7 +106,33 @@ export function Navbar() {
           )}
         </div>
       </div>
+
+      {/* Mobile Scrollable Nav Strip */}
+      <div className="md:hidden flex w-full overflow-x-auto border-t bg-background/95 backdrop-blur py-2 px-4 gap-3 no-scrollbar items-center">
+        {session?.user && (
+          <>
+            <MobileNavLink href="/dashboard" label="Dashboard" />
+            <div className="h-4 w-[1px] bg-border shrink-0"></div>
+          </>
+        )}
+        <MobileNavLink href="/certifications" label="Certifications" />
+        <MobileNavLink href="/mock-tests" label="Mock Tests" />
+        {session?.user && <MobileNavLink href="/analytics" label="Analytics" />}
+        <MobileNavLink href="/blogs" label="Blogs" />
+        <MobileNavLink href="/about" label="About" />
+      </div>
     </nav>
   );
+}
+
+function MobileNavLink({ href, label }: { href: string; label: string }) {
+  return (
+    <Link
+      href={href}
+      className="text-sm font-medium whitespace-nowrap px-3 py-1.5 rounded-full bg-muted/50 text-muted-foreground hover:bg-primary/10 hover:text-primary transition-all border border-transparent hover:border-primary/20"
+    >
+      {label}
+    </Link>
+  )
 }
 

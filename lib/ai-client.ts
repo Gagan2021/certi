@@ -2,7 +2,7 @@ import OpenAI from "openai";
 import Anthropic from "@anthropic-ai/sdk";
 
 // AI Provider Types
-export type AIProvider = "openai" | "anthropic" | "google" | "groq" | "mistral";
+export type AIProvider = "openai" | "anthropic" | "google" | "groq" | "mistral" | "xai";
 
 export interface AIClientConfig {
     provider: AIProvider;
@@ -20,6 +20,14 @@ export function getOpenAIClient() {
 export function getAnthropicClient() {
     return new Anthropic({
         apiKey: process.env.ANTHROPIC_API_KEY,
+    });
+}
+
+// Get xAI (Grok) client
+export function getXAIClient() {
+    return new OpenAI({
+        apiKey: process.env.XAI_API_KEY,
+        baseURL: "https://api.x.ai/v1",
     });
 }
 
@@ -65,13 +73,58 @@ export async function generateAICompletion(
     switch (provider) {
         case "openai": {
             const client = getOpenAIClient();
-            const response = await client.chat.completions.create({
+
+            // Handle o1 models specific requirements
+            // Handle o1 models specific requirements
+            // Broad check for o1 or likely future reasoning models that might share this restriction
+            const isReasoningModel = model.includes("o1") || model.includes("gpt-5");
+            let finalMessages = messages;
+            let completionParams: any = {
                 model,
-                messages,
-                max_tokens: maxTokens,
-                temperature,
-            });
-            return response.choices[0]?.message?.content || "";
+                messages: finalMessages,
+            };
+
+            if (isReasoningModel) {
+                // o1/gpt-5* models use max_completion_tokens instead of max_tokens
+                completionParams.max_completion_tokens = maxTokens;
+                // These models typically don't support temperature/top_p in the same way (or default is fixed)
+                // We will OMIT temperature to avoid errors.
+
+                // o1-preview and o1-mini currently have strict system prompt handling or beta limits.
+                // Merging system prompt into user prompt is a safe fallback strategy.
+                const systemMsg = messages.find(m => m.role === "system");
+                if (systemMsg) {
+                    finalMessages = messages.filter(m => m.role !== "system");
+                    if (finalMessages.length > 0 && finalMessages[0].role === "user") {
+                        finalMessages[0].content = `${systemMsg.content}\n\n${finalMessages[0].content}`;
+                    } else {
+                        finalMessages.unshift({ role: "user", content: systemMsg.content });
+                    }
+                    completionParams.messages = finalMessages;
+                }
+            } else {
+                completionParams.max_tokens = maxTokens;
+                completionParams.temperature = temperature;
+            }
+
+            try {
+                const response = await client.chat.completions.create(completionParams);
+                return response.choices[0]?.message?.content || "";
+            } catch (error: any) {
+                // Smart Fallback for 403 (Access Denied), 400 (Invalid Params), or 404 (Model Not Found)
+                // If gpt-5 or o1 fails, try gpt-4o-mini which is widely available
+                if ((error.status === 403 || error.status === 400 || error.status === 404) && model !== "gpt-4o-mini") {
+                    console.warn(`Model ${model} failed with ${error.status}. Falling back to gpt-4o-mini.`);
+                    const fallbackResponse = await client.chat.completions.create({
+                        model: "gpt-4o-mini",
+                        messages: messages, // Use original messages for gpt-4o (supports system role)
+                        max_tokens: maxTokens,
+                        temperature: temperature,
+                    });
+                    return fallbackResponse.choices[0]?.message?.content || "";
+                }
+                throw error;
+            }
         }
 
         case "anthropic": {
@@ -92,6 +145,17 @@ export async function generateAICompletion(
 
             const textBlock = response.content.find(c => c.type === "text");
             return textBlock?.type === "text" ? textBlock.text : "";
+        }
+
+        case "xai": {
+            const client = getXAIClient();
+            const response = await client.chat.completions.create({
+                model,
+                messages,
+                max_tokens: maxTokens,
+                temperature,
+            });
+            return response.choices[0]?.message?.content || "";
         }
 
         case "groq": {
@@ -132,8 +196,14 @@ export async function generateAICompletion(
     }
 }
 
+import { prisma } from "@/lib/prisma";
+
+// ... existing imports ...
+
+// ... existing code ...
+
 // Helper to get AI config from environment or settings
-export function getAIConfig(task: "mock" | "blog" | "question" | "topic"): AIClientConfig {
+export async function getAIConfig(task: "mock" | "blog" | "question" | "topic"): Promise<AIClientConfig> {
     const providerEnvMap = {
         mock: "AI_MOCK_GENERATION_PROVIDER",
         blog: "AI_BLOG_GENERATION_PROVIDER",
@@ -148,8 +218,26 @@ export function getAIConfig(task: "mock" | "blog" | "question" | "topic"): AICli
         topic: "AI_TOPIC_GENERATION_MODEL",
     };
 
+    // Try to get from database first
+    try {
+        const [providerSetting, modelSetting] = await Promise.all([
+            prisma.setting.findUnique({ where: { key: `ai_${task}_provider` } }),
+            prisma.setting.findUnique({ where: { key: `ai_${task}_model` } }),
+        ]);
+
+        if (providerSetting?.value && modelSetting?.value) {
+            return {
+                provider: providerSetting.value as AIProvider,
+                model: modelSetting.value,
+            };
+        }
+    } catch (error) {
+        console.warn("Failed to fetch AI settings from DB, falling back to ENV:", error);
+    }
+
+    // Fallback to environment variables or defaults
     return {
-        provider: (process.env[providerEnvMap[task]] || "openai") as AIProvider,
-        model: process.env[modelEnvMap[task]] || "gpt-4o-mini",
+        provider: (process.env[providerEnvMap[task]] || "anthropic") as AIProvider,
+        model: process.env[modelEnvMap[task]] || "claude-4-sonnet",
     };
 }

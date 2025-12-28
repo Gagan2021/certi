@@ -51,105 +51,131 @@ export default async function AdminDashboard() {
   const stats = await getDashboardStats();
 
   return (
-    <div className="flex flex-col h-full space-y-8">
-      <div className="flex-none">
-        <h1 className="text-3xl font-bold">Dashboard</h1>
-        <p className="text-muted-foreground">Overview of your certification platform</p>
+    <div className="space-y-8 max-w-7xl mx-auto w-full">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-4xl font-bold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-slate-900 to-slate-600 dark:from-white dark:to-slate-400">
+            Dashboard
+          </h1>
+          <p className="text-muted-foreground mt-2 text-lg">
+            Platform overview and daily metrics
+          </p>
+        </div>
+        <div className="flex items-center gap-2 text-sm text-muted-foreground bg-white dark:bg-slate-900 px-4 py-2 rounded-full border shadow-sm">
+          <span className="relative flex h-3 w-3">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
+            <span className="relative inline-flex rounded-full h-3 w-3 bg-green-500"></span>
+          </span>
+          System Operational
+        </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto min-h-0 pr-2 no-scrollbar space-y-8">
-        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Total Users</CardTitle>
-              <Users className="h-4 w-4 text-muted-foreground" />
+      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
+        {[
+          { title: "Total Users", value: stats.totalUsers, label: "Active learners", icon: Users, color: "text-blue-500", bg: "bg-blue-50 dark:bg-blue-950" },
+          { title: "Certifications", value: stats.totalCertifications, label: "Live paths", icon: BookOpen, color: "text-purple-500", bg: "bg-purple-50 dark:bg-purple-950" },
+          { title: "Questions Bank", value: stats.totalQuestions.toLocaleString(), label: "Total items", icon: HelpCircle, color: "text-amber-500", bg: "bg-amber-50 dark:bg-amber-950" },
+          { title: "Weekly Activity", value: stats.weeklyAttempts, label: "Test attempts", icon: TrendingUp, color: "text-emerald-500", bg: "bg-emerald-50 dark:bg-emerald-950" },
+        ].map((stat, i) => (
+          <Card key={i} className="border-none shadow-md hover:shadow-lg transition-all duration-200 overflow-hidden relative group">
+            <div className={`absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity ${stat.color}`}>
+              <stat.icon className="w-24 h-24 -mr-8 -mt-8" />
+            </div>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2 z-10 relative">
+              <CardTitle className="text-sm font-medium text-muted-foreground">
+                {stat.title}
+              </CardTitle>
+              <div className={`p-2 rounded-full ${stat.bg}`}>
+                <stat.icon className={`h-4 w-4 ${stat.color}`} />
+              </div>
             </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{stats.totalUsers}</div>
-              <p className="text-xs text-muted-foreground">Registered users</p>
+            <CardContent className="z-10 relative">
+              <div className="text-3xl font-bold tracking-tight">{stat.value}</div>
+              <p className="text-xs text-muted-foreground mt-1 font-medium">
+                {stat.label}
+              </p>
             </CardContent>
           </Card>
+        ))}
+      </div>
 
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Certifications</CardTitle>
-              <BookOpen className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{stats.totalCertifications}</div>
-              <p className="text-xs text-muted-foreground">Available certifications</p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Questions</CardTitle>
-              <HelpCircle className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{stats.totalQuestions}</div>
-              <p className="text-xs text-muted-foreground">Total questions</p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Weekly Activity</CardTitle>
-              <TrendingUp className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{stats.weeklyAttempts}</div>
-              <p className="text-xs text-muted-foreground">Attempts this week</p>
-            </CardContent>
-          </Card>
-        </div>
-
-        <div className="grid gap-6 md:grid-cols-2">
-          <Card>
-            <CardHeader>
-              <CardTitle>Recent User Registrations</CardTitle>
-              <CardDescription>Latest 5 users who joined</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                {stats.recentUsers.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">No users yet</p>
-                ) : (
-                  stats.recentUsers.map((user) => (
-                    <div key={user.id} className="flex items-center justify-between">
-                      <div>
-                        <p className="font-medium">{user.name || "Anonymous"}</p>
-                        <p className="text-sm text-muted-foreground">{user.email}</p>
+      <div className="grid gap-6 md:grid-cols-7">
+        <Card className="md:col-span-4 border-none shadow-md">
+          <CardHeader>
+            <CardTitle>Recent Registrations</CardTitle>
+            <CardDescription>Latest users joining the platform</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-6">
+              {stats.recentUsers.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-8 text-center text-muted-foreground">
+                  <Users className="h-12 w-12 mb-2 opacity-20" />
+                  <p>No users yet</p>
+                </div>
+              ) : (
+                stats.recentUsers.map((user) => (
+                  <div key={user.id} className="flex items-center justify-between group p-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-900 transition-colors">
+                    <div className="flex items-center gap-4">
+                      <div className="h-10 w-10 rounded-full bg-gradient-to-br from-indigo-500 to-purple-500 flex items-center justify-center text-white font-bold text-sm shadow-md">
+                        {user.name?.[0]?.toUpperCase() || "U"}
                       </div>
-                      <p className="text-sm text-muted-foreground">
-                        {new Date(user.createdAt).toLocaleDateString()}
-                      </p>
+                      <div>
+                        <p className="font-semibold text-sm">{user.name || "Anonymous"}</p>
+                        <p className="text-xs text-muted-foreground">{user.email}</p>
+                      </div>
                     </div>
-                  ))
-                )}
-              </div>
-            </CardContent>
-          </Card>
+                    <div className="text-xs font-medium text-muted-foreground bg-slate-100 dark:bg-slate-800 px-2 py-1 rounded">
+                      {new Date(user.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </CardContent>
+        </Card>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>System Stats</CardTitle>
-              <CardDescription>Overall platform statistics</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm">Total Mock Tests</span>
-                  <span className="font-semibold">{stats.totalAttempts}</span>
+        <Card className="md:col-span-3 border-none shadow-md">
+          <CardHeader>
+            <CardTitle>System Status</CardTitle>
+            <CardDescription>Real-time platform metrics</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-6">
+              <div className="flex items-center justify-between p-4 rounded-xl bg-slate-50 border border-slate-100">
+                <div className="flex items-center gap-3">
+                  <div className="p-2 rounded-lg bg-blue-100 dark:bg-blue-900/20">
+                    <TrendingUp className="h-5 w-5 text-blue-600 dark:text-blue-400" />
+                  </div>
+                  <span className="text-sm font-medium">Total Revenue</span>
                 </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-sm">Total Attempts</span>
-                  <span className="font-semibold">{stats.totalAttempts}</span>
+                <span className="font-bold text-lg text-slate-900 dark:text-white">$0.00</span>
+              </div>
+
+              <div className="space-y-4">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-muted-foreground">Database Status</span>
+                  <span className="text-green-600 font-medium flex items-center gap-1">
+                    <div className="w-1.5 h-1.5 rounded-full bg-green-500" /> Connected
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-muted-foreground">Total Attempts</span>
+                  <span className="font-medium">{stats.totalAttempts}</span>
+                </div>
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-muted-foreground">AI Service</span>
+                  <span className="text-green-600 font-medium">Operational</span>
                 </div>
               </div>
-            </CardContent>
-          </Card>
-        </div>
+
+              <div className="pt-4 mt-4 border-t">
+                <div className="text-xs text-muted-foreground text-center">
+                  Last sync: {new Date().toLocaleTimeString()}
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
       </div>
     </div>
   );

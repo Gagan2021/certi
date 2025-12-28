@@ -16,7 +16,7 @@ export async function GET(request: NextRequest) {
     }
 
     let difficultyFilter: any = {};
-    
+
     if (difficulty && difficulty !== "mixed") {
       switch (difficulty) {
         case "easy":
@@ -52,8 +52,20 @@ export async function GET(request: NextRequest) {
       },
     });
 
-    // Shuffle questions for variety
-    const shuffledQuestions = questions.sort(() => Math.random() - 0.5);
+    // Fisher-Yates Shuffle Helper
+    function shuffleArray<T>(array: T[]): T[] {
+      for (let i = array.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [array[i], array[j]] = [array[j], array[i]];
+      }
+      return array;
+    }
+
+    // Shuffle questions and their options
+    const shuffledQuestions = shuffleArray([...questions]).map(q => ({
+      ...q,
+      options: shuffleArray([...q.options])
+    }));
 
     return NextResponse.json(shuffledQuestions);
   } catch (error) {

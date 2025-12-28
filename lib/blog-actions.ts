@@ -1,12 +1,8 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import OpenAI from "openai";
 import { revalidatePath } from "next/cache";
-
-const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY,
-});
+import { getAIConfig, generateAICompletion } from "@/lib/ai-client";
 
 const DEFAULT_CATEGORIES = [
   { name: "AWS", slug: "aws" },
@@ -98,23 +94,28 @@ export async function generateBlogsWithAI(
       return { success: false, error: "Category not found" };
     }
 
-    const systemPrompt = `Generate SEO-optimized blog posts in JSON format. Do NOT include code fences. Each blog must include a realistic title, slug, 1-3 sentence description, full markdown content with headings, examples, bullet points, and an optional banner image URL.`;
+    const systemPrompt = `Generate premium, interactive blog posts in JSON format. 
+    Each blog must include:
+    - Introduction with a hook.
+    - mermaid.js diagrams where applicable (wrapped in \`\`\`mermaid\`).
+    - Analogies and "Real World Scenarios".
+    - Interactive "Knowledge Check" quizzes using <details><summary> tags.
+    - "Pro Tips" callouts.
+    - Full markdown content.`;
 
     const userPrompt = customPrompt
       ? `Generate ${count} blog posts about ${category.name}. ${customPrompt}`
       : `Generate ${count} SEO-optimized blog posts about ${category.name}. Each post should be comprehensive, well-structured with markdown formatting, include practical examples, and be suitable for certification exam preparation.`;
 
-    const completion = await openai.chat.completions.create({
-      model: "gpt-4o-mini",
-      messages: [
-        { role: "system", content: systemPrompt },
-        { role: "user", content: userPrompt },
-      ],
-      response_format: { type: "json_object" },
-      temperature: 0.7,
-    });
+    // Get AI Config
+    const aiConfig = await getAIConfig("blog");
 
-    const responseText = completion.choices[0]?.message?.content;
+    // Call AI API
+    const responseText = await generateAICompletion(aiConfig, [
+      { role: "system", content: systemPrompt },
+      { role: "user", content: userPrompt }
+    ], { maxTokens: 4000 });
+
     if (!responseText) {
       return { success: false, error: "No response from AI" };
     }
@@ -122,15 +123,20 @@ export async function generateBlogsWithAI(
     // Parse JSON response
     let parsedResponse: any;
     try {
-      parsedResponse = JSON.parse(responseText);
-    } catch (error) {
-      // Try to extract JSON if wrapped in markdown
-      const jsonMatch = responseText.match(/```json\s*([\s\S]*?)\s*```/) || responseText.match(/\{[\s\S]*\}/);
+      // Clean content
+      let text = responseText.trim();
+      // Remove potential markdown wrappers
+      text = text.replace(/```json\n?/g, "").replace(/```\n?/g, "");
+
+      const jsonMatch = text.match(/\[[\s\S]*\]/) || text.match(/\{[\s\S]*\}/);
       if (jsonMatch) {
-        parsedResponse = JSON.parse(jsonMatch[1] || jsonMatch[0]);
+        parsedResponse = JSON.parse(jsonMatch[0]);
       } else {
-        return { success: false, error: "Invalid JSON response from AI" };
+        parsedResponse = JSON.parse(text);
       }
+    } catch (error) {
+      console.error("JSON parsing error", error);
+      return { success: false, error: "Invalid JSON response from AI" };
     }
 
     // Handle both array and object with blogs array
@@ -229,18 +235,10 @@ export async function generateCurriculumBlogs(formData: FormData) {
       const topicConcepts = await prisma.concept.findMany({
         where: {
           topicId: topicId,
-          id: { in: conceptIds.length > 0 ? conceptIds : undefined } // If no specific concepts selected, might want to generate for ALL or just Topic overview. 
-          // Current logic: If conceptIds matches, generate for them. If conceptIds is empty, maybe just generate Topic Overview?
-          // Let's assume if conceptIds are passed, we filter. If not passed (but concepts exist?), we might want to fetch all?
-          // The form selects specific concepts. If strictly "conceptIds", then we only generate for those.
+          id: { in: conceptIds.length > 0 ? conceptIds : undefined }
         },
         select: { id: true, name: true, slug: true },
       });
-
-      // Strategy:
-      // 1. Generate a "Topic Overview" blog if no concepts selected OR always? 
-      //    Let's always generate a Topic Overview to serve as the parent node.
-      // 2. Generate a blog for each selected concept.
 
       // 1. Generate Topic Overview
       const topicOverviewPrompt = `
@@ -299,29 +297,75 @@ export async function generateCurriculumBlogs(formData: FormData) {
 }
 
 async function generateAndSaveBlog(prompt: string, metadata: { certificationId: string, topicId?: string, conceptId?: string, slugBase: string }) {
-  const systemPrompt = `You are an expert technical instructor. Generate an SEO-optimized blog post in JSON format.
-     Field requirements:
+  const systemPrompt = `You are an expert technical instructor creating a premium, interactive blog post.
+     
+     Output Format: JSON object
+     
+     Content Requirements:
+     1. **Interactive & Visual**: 
+        - **Mermaid Diagrams**: For architectures or flows, use strictly \`\`\`mermaid ... \`\`\` code blocks. Do not mention "Overview" or "Diagram" as text, just show the diagram.
+        - **Section Headers**: Use emojis (e.g., 🚀, 💡, 🏗️).
+        - **Knowledge Check**: MUST use this EXACT HTML structure for quizzes (DO NOT wrap this in \`\`\`html\`\`\` code blocks, put it directly in the markdown):
+          <details class="group bg-slate-50 dark:bg-slate-900 border rounded-lg p-2 my-4">
+            <summary class="cursor-pointer font-medium p-2 list-none flex items-center gap-2">
+              <span>🧠 Knowledge Check</span>
+              <span class="text-sm text-gray-400 font-normal ml-auto">(Click to reveal)</span>
+            </summary>
+            <div class="p-4 pt-0 text-sm">
+              <p class="font-semibold mb-2">Question goes here?</p>
+              <ul class="list-disc pl-4 space-y-1 mb-4">
+                <li>Option A</li>
+                <li>Option B...</li>
+              </ul>
+              <p class="text-green-600 dark:text-green-400 font-bold">✅ Correct Answer: Option B - Explanation here.</p>
+            </div>
+          </details>
+     
+     2. **Structure**: 
+        - Title: Catchy and professional.
+        - Slug: Kebab-case.
+        - Description: SEO-optimized, 2-3 sentences.
+        - Content: Full markdown.
+          - **NO Title Header**: Do NOT put the blog title at the top of the content.
+          - Intro: Hook the reader.
+          - Core Concepts: Deep dive with analogies ("Think of X as Y...").
+          - Practical Examples: Code blocks or CLI commands.
+          - Visuals: Insert valid Mermaid diagrams where complex logic exists.
+          - "Pro Tips" 💡 and "Warnings" ⚠️ callouts.
+          - Conclusion & Summary.
+     
+     3. **JSON Fields**:
      - title: String
-     - slug: String (derived from title, kebab-case)
-     - description: String (1-3 sentences)
-     - content: String (Full markdown article)
-     - bannerImage: String (optional, use a placeholder like "https://placehold.co/600x400?text=Topic")
+     - slug: String
+     - description: String
+     - content: String (The rich markdown content)
+     - bannerImage: String (Use a relevant placeholder from https://placehold.co/1200x600/png?text=Topic+Name)
      `;
 
-  const completion = await openai.chat.completions.create({
-    model: "gpt-4o-mini",
-    messages: [
-      { role: "system", content: systemPrompt },
-      { role: "user", content: prompt },
-    ],
-    response_format: { type: "json_object" },
-    temperature: 0.7,
-  });
+  // Get AI Config (reusing 'blog' task config)
+  const aiConfig = await getAIConfig("blog");
 
-  const responseText = completion.choices[0]?.message?.content;
+  // Call AI API
+  const responseText = await generateAICompletion(aiConfig, [
+    { role: "system", content: systemPrompt },
+    { role: "user", content: prompt }
+  ], { maxTokens: 4000 });
+
   if (!responseText) throw new Error("No response from AI");
 
-  const blogData = JSON.parse(responseText);
+  // Basic cleanup
+  let cleanText = responseText.trim();
+  cleanText = cleanText.replace(/```json\n?/g, "").replace(/```\n?/g, "");
+
+  const blogData = JSON.parse(cleanText);
+
+  // CLEANING LOGIC: Remove markdown code fences wrapping the HTML details block
+  if (blogData.content) {
+    // This regex looks for ```html or ``` wrapping a <details> block and removes the fences
+    blogData.content = blogData.content.replace(/```html\s*(<details[\s\S]*?<\/details>)\s*```/g, '$1');
+    blogData.content = blogData.content.replace(/```\s*(<details[\s\S]*?<\/details>)\s*```/g, '$1');
+  }
+
   const uniqueSlug = `${metadata.slugBase}-${Date.now()}`; // Ensure uniqueness
 
   // Fallback category logic to handle schema mismatches

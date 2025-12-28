@@ -3,7 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
-// GET: Fetch current AI settings
+// GET: Fetch current settings (AI + System)
 export async function GET(request: NextRequest) {
     try {
         const session = await getServerSession(authOptions);
@@ -11,7 +11,6 @@ export async function GET(request: NextRequest) {
             return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
         }
 
-        // Check admin
         const adminUser = await prisma.adminUser.findUnique({
             where: { email: session.user.email },
         });
@@ -20,28 +19,40 @@ export async function GET(request: NextRequest) {
             return NextResponse.json({ error: "Admin access required" }, { status: 403 });
         }
 
-        // Fetch settings from database or return defaults from env
-        // For now, we'll use a simple key-value store approach
-        // In production, you might want a dedicated Settings table
+        // Fetch all settings
+        const dbSettings = await prisma.setting.findMany();
+        const settingMap = new Map(dbSettings.map(s => [s.key, s.value]));
+
+        const getSetting = (key: string, envVar: string | undefined, defaultVal: string) => {
+            return settingMap.get(key) || envVar || defaultVal;
+        };
 
         const settings = {
             aiSettings: {
                 mock: {
-                    provider: process.env.AI_MOCK_GENERATION_PROVIDER || "openai",
-                    model: process.env.AI_MOCK_GENERATION_MODEL || "gpt-4o-mini",
+                    provider: getSetting("ai_mock_provider", process.env.AI_MOCK_GENERATION_PROVIDER, "anthropic"),
+                    model: getSetting("ai_mock_model", process.env.AI_MOCK_GENERATION_MODEL, "claude-4-sonnet"),
                 },
                 blog: {
-                    provider: process.env.AI_BLOG_GENERATION_PROVIDER || "openai",
-                    model: process.env.AI_BLOG_GENERATION_MODEL || "gpt-4o",
+                    provider: getSetting("ai_blog_provider", process.env.AI_BLOG_GENERATION_PROVIDER, "anthropic"),
+                    model: getSetting("ai_blog_model", process.env.AI_BLOG_GENERATION_MODEL, "claude-4-sonnet"),
                 },
                 question: {
-                    provider: process.env.AI_QUESTION_GENERATION_PROVIDER || "openai",
-                    model: process.env.AI_QUESTION_GENERATION_MODEL || "gpt-4o-mini",
+                    provider: getSetting("ai_question_provider", process.env.AI_QUESTION_GENERATION_PROVIDER, "anthropic"),
+                    model: getSetting("ai_question_model", process.env.AI_QUESTION_GENERATION_MODEL, "claude-4-sonnet"),
                 },
                 topic: {
-                    provider: process.env.AI_TOPIC_GENERATION_PROVIDER || "openai",
-                    model: process.env.AI_TOPIC_GENERATION_MODEL || "gpt-4o-mini",
+                    provider: getSetting("ai_topic_provider", process.env.AI_TOPIC_GENERATION_PROVIDER, "anthropic"),
+                    model: getSetting("ai_topic_model", process.env.AI_TOPIC_GENERATION_MODEL, "claude-4-sonnet"),
                 },
+                verification: {
+                    provider: getSetting("ai_verification_provider", process.env.AI_VERIFICATION_PROVIDER, "xai"),
+                    model: getSetting("ai_verification_model", process.env.AI_VERIFICATION_MODEL, "grok-beta"),
+                },
+            },
+            systemSettings: {
+                maintenanceMode: settingMap.get("system_maintenance_mode") === "true",
+                publicRegistration: settingMap.get("system_public_registration") === "true"
             }
         };
 
@@ -52,7 +63,7 @@ export async function GET(request: NextRequest) {
     }
 }
 
-// POST: Save AI settings
+// POST: Save settings (AI + System)
 export async function POST(request: NextRequest) {
     try {
         const session = await getServerSession(authOptions);
@@ -60,7 +71,6 @@ export async function POST(request: NextRequest) {
             return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
         }
 
-        // Check admin
         const adminUser = await prisma.adminUser.findUnique({
             where: { email: session.user.email },
         });
@@ -70,30 +80,44 @@ export async function POST(request: NextRequest) {
         }
 
         const body = await request.json();
-        const { aiSettings } = body;
+        const { aiSettings, systemSettings } = body;
 
-        // In a real implementation, you would:
-        // 1. Store these in a Settings table in DB
-        // 2. Or update a JSON config file
-        // 3. Or use a key-value store
+        // Save AI Settings
+        if (aiSettings) {
+            for (const [taskId, config] of Object.entries(aiSettings)) {
+                const { provider, model } = config as { provider: string; model: string };
 
-        // For now, we'll store in a simple Settings table
-        // First, let's create/update settings records
+                await prisma.setting.upsert({
+                    where: { key: `ai_${taskId}_provider` },
+                    update: { value: provider },
+                    create: { key: `ai_${taskId}_provider`, value: provider },
+                });
 
-        for (const [taskId, config] of Object.entries(aiSettings)) {
-            const { provider, model } = config as { provider: string; model: string };
+                await prisma.setting.upsert({
+                    where: { key: `ai_${taskId}_model` },
+                    update: { value: model },
+                    create: { key: `ai_${taskId}_model`, value: model },
+                });
+            }
+        }
 
-            await prisma.setting.upsert({
-                where: { key: `ai_${taskId}_provider` },
-                update: { value: provider },
-                create: { key: `ai_${taskId}_provider`, value: provider },
-            });
+        // Save System Settings
+        if (systemSettings) {
+            if (typeof systemSettings.maintenanceMode !== 'undefined') {
+                await prisma.setting.upsert({
+                    where: { key: "system_maintenance_mode" },
+                    update: { value: String(systemSettings.maintenanceMode) },
+                    create: { key: "system_maintenance_mode", value: String(systemSettings.maintenanceMode) },
+                });
+            }
 
-            await prisma.setting.upsert({
-                where: { key: `ai_${taskId}_model` },
-                update: { value: model },
-                create: { key: `ai_${taskId}_model`, value: model },
-            });
+            if (typeof systemSettings.publicRegistration !== 'undefined') {
+                await prisma.setting.upsert({
+                    where: { key: "system_public_registration" },
+                    update: { value: String(systemSettings.publicRegistration) },
+                    create: { key: "system_public_registration", value: String(systemSettings.publicRegistration) },
+                });
+            }
         }
 
         return NextResponse.json({ success: true, message: "Settings saved successfully" });

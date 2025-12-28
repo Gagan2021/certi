@@ -37,14 +37,31 @@ export async function GET(
             id: true,
             text: true,
             order: true,
+            // DO NOT include isCorrect here to prevent cheating via network inspection
           },
         },
       },
     });
 
+    // Fisher-Yates Shuffle Helper
+    function shuffleArray<T>(array: T[]): T[] {
+      for (let i = array.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [array[i], array[j]] = [array[j], array[i]];
+      }
+      return array;
+    }
+
+    // Shuffle questions
+    const shuffledQuestions = shuffleArray([...questions]).map(q => ({
+      ...q,
+      // Shuffle options for each question
+      options: shuffleArray([...q.options])
+    }));
+
     return NextResponse.json({
       ...mockTest,
-      questions,
+      questions: shuffledQuestions,
     });
   } catch (error) {
     console.error("Error fetching mock test:", error);

@@ -16,6 +16,7 @@ import { Slider } from "@/components/ui/slider";
 import { useToast } from "@/components/ui/use-toast";
 import { Loader2, Trash2, Plus, Clock, HelpCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 interface Certification {
   id: string;
@@ -45,6 +46,7 @@ export default function MockTestsPage() {
   const [totalQuestions, setTotalQuestions] = useState(50);
   const [difficulty, setDifficulty] = useState<"easy" | "medium" | "hard" | "expert">("medium");
   const [mockTestName, setMockTestName] = useState("");
+  const [source, setSource] = useState<"ai" | "bank">("ai");
 
   // Fetch certifications
   useEffect(() => {
@@ -102,7 +104,11 @@ export default function MockTestsPage() {
 
     setGenerating(true);
     try {
-      const res = await fetch("/api/mock-tests/generate-ai", {
+      const endpoint = source === "ai"
+        ? "/api/mock-tests/generate-ai"
+        : "/api/mock-tests/generate";
+
+      const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -125,7 +131,7 @@ export default function MockTestsPage() {
 
       toast({
         title: "Success",
-        description: `Mock test "${data.mockTest.name}" generated successfully with ${data.mockTest.totalQuestions} AI-generated questions!`,
+        description: `Mock test "${data.name || data.mockTest.name}" generated successfully!`,
       });
 
       // Update certification count
@@ -195,6 +201,25 @@ export default function MockTestsPage() {
             <CardDescription>AI-powered mock test generation with balanced difficulty</CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
+            <Tabs defaultValue="ai" onValueChange={(v) => setSource(v as "ai" | "bank")}>
+              <TabsList className="grid w-full grid-cols-2 mb-6">
+                <TabsTrigger value="ai">Generate New Questions (AI)</TabsTrigger>
+                <TabsTrigger value="bank">From Question Bank</TabsTrigger>
+              </TabsList>
+
+              <TabsContent value="ai" className="space-y-2">
+                <p className="text-sm text-muted-foreground mb-4">
+                  Generates brand new questions using AI and creates a mock test.
+                </p>
+              </TabsContent>
+
+              <TabsContent value="bank" className="space-y-2">
+                <p className="text-sm text-muted-foreground mb-4">
+                  Creates a mock test using existing questions from your question bank.
+                </p>
+              </TabsContent>
+            </Tabs>
+
             <div className="space-y-2">
               <Label htmlFor="cert-select">Select Certification</Label>
               <Select value={selectedCert} onValueChange={setSelectedCert}>
@@ -257,7 +282,7 @@ export default function MockTestsPage() {
               ) : (
                 <>
                   <Plus className="mr-2 h-4 w-4" />
-                  Generate Mock Test
+                  Generate Mock Test ({source === 'ai' ? 'New Questions' : 'From Bank'})
                 </>
               )}
             </Button>

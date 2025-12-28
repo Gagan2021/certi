@@ -56,6 +56,7 @@ export function MockTestInterface({ certification, questions, timeLimitMinutes =
     const [timeElapsed, setTimeElapsed] = useState(0);
     const [timerActive, setTimerActive] = useState(true);
     const [timeRemaining, setTimeRemaining] = useState(timeLimitMinutes * 60);
+    const [isSubmitting, setIsSubmitting] = useState(false);
 
     const currentQuestion = questions[currentIndex];
     const isLastQuestion = currentIndex === questions.length - 1;
@@ -71,7 +72,6 @@ export function MockTestInterface({ certification, questions, timeLimitMinutes =
                     clearInterval(interval);
                     setTimerActive(false);
                     submitAttempt(); // Auto submit
-                    setShowResults(true);
                     return 0;
                 }
                 return prev - 1;
@@ -84,13 +84,15 @@ export function MockTestInterface({ certification, questions, timeLimitMinutes =
         if (isLastQuestion) {
             setTimerActive(false);
             await submitAttempt();
-            setShowResults(true);
         } else {
             setCurrentIndex((prev) => prev + 1);
         }
     };
 
     const submitAttempt = async () => {
+        if (isSubmitting) return;
+        setIsSubmitting(true);
+
         try {
             const questionAttempts = questions.map((q) => {
                 const selected = selectedAnswers[q.id];
@@ -125,10 +127,13 @@ export function MockTestInterface({ certification, questions, timeLimitMinutes =
             if (!response.ok) {
                 const error = await response.json();
                 console.error("Error submitting attempt:", error);
-                // Don't alert if it's an auto-submit on timeout, just log
+                setIsSubmitting(false); // Allow retry on error
+            } else {
+                setShowResults(true);
             }
         } catch (error) {
             console.error("Error submitting attempt:", error);
+            setIsSubmitting(false);
         }
     };
 
@@ -221,36 +226,84 @@ export function MockTestInterface({ certification, questions, timeLimitMinutes =
                                             </div>
                                             <p className="mb-4">{question.question}</p>
                                             <div className="space-y-2">
-                                                {question.options.map((option) => {
+                                                {question.options.map((option, index) => {
                                                     const isSelected = option.id === selected;
                                                     const isCorrectOption = option.isCorrect;
+
+                                                    // Dynamic Clean Label Logic
+                                                    const cleanText = option.text.replace(/^[A-Z][:.)]\s+/, '');
+                                                    const label = String.fromCharCode(65 + index);
+
                                                     return (
                                                         <div
                                                             key={option.id}
-                                                            className={`p-3 rounded border ${isCorrectOption
+                                                            className={`p-3 rounded border flex items-start ${isCorrectOption
                                                                 ? "bg-green-50 border-green-500"
                                                                 : isSelected && !isCorrectOption
                                                                     ? "bg-red-50 border-red-500"
                                                                     : ""
                                                                 }`}
                                                         >
-                                                            {option.text}
-                                                            {isCorrectOption && (
-                                                                <CheckCircle2 className="h-4 w-4 text-green-600 inline ml-2" />
-                                                            )}
-                                                            {isSelected && !isCorrectOption && (
-                                                                <XCircle className="h-4 w-4 text-red-600 inline ml-2" />
-                                                            )}
+                                                            <span className="font-bold mr-2 mt-0.5 min-w-[1.5rem]">{label}:</span>
+                                                            <div className="flex-1">
+                                                                {cleanText}
+                                                                {isCorrectOption && (
+                                                                    <CheckCircle2 className="h-4 w-4 text-green-600 inline ml-2 align-text-bottom" />
+                                                                )}
+                                                                {isSelected && !isCorrectOption && (
+                                                                    <XCircle className="h-4 w-4 text-red-600 inline ml-2 align-text-bottom" />
+                                                                )}
+                                                            </div>
                                                         </div>
                                                     );
                                                 })}
                                             </div>
-                                            {question.explanation && (
-                                                <div className="mt-4 p-4 bg-muted rounded">
-                                                    <p className="text-sm font-semibold mb-2">Explanation:</p>
-                                                    <p className="text-sm">{question.explanation}</p>
-                                                </div>
-                                            )}
+                                            {question.explanation && (() => {
+                                                // Create a map from Original Letter (based on DB order) -> New Letter (based on current index)
+                                                const letterMap = new Map<string, string>();
+
+                                                question.options.forEach((opt, currentIndex) => {
+                                                    if (typeof opt.order === 'number') {
+                                                        // Assume 0-based index for Order (0=A, 1=B, 2=C, 3=D)
+                                                        const originalChar = String.fromCharCode(65 + opt.order);
+                                                        const newChar = String.fromCharCode(65 + currentIndex);
+                                                        letterMap.set(originalChar, newChar);
+                                                    }
+                                                });
+
+                                                let text = question.explanation;
+
+                                                // Clean known data artifacts (e.g., [object Object])
+                                                text = text.replace(/\[object Object\]/g, "");
+
+                                                // Dynamic Replacement of "Option X" references
+                                                // Matches: "Option A", "option B", "Option C"
+                                                text = text.replace(/(Option\s+)([A-D])/gi, (match, prefix, letter) => {
+                                                    const originalLetter = letter.toUpperCase();
+                                                    if (letterMap.has(originalLetter)) {
+                                                        const newLetter = letterMap.get(originalLetter);
+                                                        return `${prefix}${newLetter}`;
+                                                    }
+                                                    return match; // No change if not found
+                                                });
+
+                                                // Formatting Sections
+                                                const sections = text.split("###").filter(s => s.trim().length > 0);
+
+                                                return (
+                                                    <div className="mt-4 p-4 bg-muted/30 rounded-lg border text-sm leading-relaxed">
+                                                        <p className="font-bold mb-2 flex items-center gap-2">
+                                                            <span className="bg-primary/10 text-primary p-1 rounded">Explanation</span>
+                                                        </p>
+
+                                                        {sections.map((section, i) => (
+                                                            <div key={i} className="mb-3 last:mb-0">
+                                                                <p>{section.trim()}</p>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                );
+                                            })()}
                                         </CardContent>
                                     </Card>
                                 );
@@ -298,15 +351,20 @@ export function MockTestInterface({ certification, questions, timeLimitMinutes =
                         onValueChange={(value) => handleAnswerSelect(currentQuestion.id, value)}
                     >
                         {currentQuestion.options
-                            .sort((a, b) => a.order - b.order)
-                            .map((option) => (
-                                <div key={option.id} className="flex items-center space-x-2 p-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-900 transition-colors">
-                                    <RadioGroupItem value={option.id} id={option.id} />
-                                    <Label htmlFor={option.id} className="flex-1 cursor-pointer font-normal text-base">
-                                        {option.text}
-                                    </Label>
-                                </div>
-                            ))}
+                            .map((option, index) => {
+                                // Strip existing "A: ", "B: " prefixes if they exist in DB
+                                const cleanText = option.text.replace(/^[A-Z][:.)]\s+/, '');
+                                const label = String.fromCharCode(65 + index); // A, B, C, D...
+
+                                return (
+                                    <div key={option.id} className="flex items-center space-x-2 p-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-900 transition-colors">
+                                        <RadioGroupItem value={option.id} id={option.id} />
+                                        <Label htmlFor={option.id} className="flex-1 cursor-pointer font-normal text-base leading-relaxed">
+                                            <span className="font-semibold text-primary mr-1">{label}:</span> {cleanText}
+                                        </Label>
+                                    </div>
+                                )
+                            })}
                     </RadioGroup>
 
                     <div className="flex justify-between pt-4">
@@ -317,8 +375,8 @@ export function MockTestInterface({ certification, questions, timeLimitMinutes =
                         >
                             Previous
                         </Button>
-                        <Button onClick={handleNext}>
-                            {isLastQuestion ? "Submit Exam" : "Next Question"}
+                        <Button onClick={handleNext} disabled={isSubmitting}>
+                            {isSubmitting ? "Submitting..." : isLastQuestion ? "Submit Exam" : "Next Question"}
                         </Button>
                     </div>
                 </CardContent>

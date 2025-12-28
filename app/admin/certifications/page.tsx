@@ -22,10 +22,10 @@ export default async function CertificationsPage() {
   const certifications = await getCertifications();
 
   return (
-    <div className="flex flex-col h-full space-y-8">
-      <div className="flex-none flex items-center justify-between">
+    <div className="space-y-8">
+      <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold">Certifications</h1>
+          <h1 className="text-3xl font-bold text-slate-900">Certifications</h1>
           <p className="text-muted-foreground">Manage all certifications</p>
         </div>
         <Button asChild>
@@ -36,7 +36,7 @@ export default async function CertificationsPage() {
         </Button>
       </div>
 
-      <div className="flex-1 overflow-y-auto min-h-0 pr-2 no-scrollbar">
+      <div className="min-h-0">
         <CertificationList certifications={certifications} />
       </div>
     </div>

@@ -37,10 +37,20 @@ export default async function DashboardPage() {
     },
   });
 
-  const weakConcepts =
+  const weakConceptIds =
     userAnalytics?.weakConcepts && Array.isArray(userAnalytics.weakConcepts)
       ? (userAnalytics.weakConcepts as string[])
       : [];
+
+  const weakConcepts = await prisma.concept.findMany({
+    where: {
+      id: { in: weakConceptIds }
+    },
+    select: {
+      id: true,
+      name: true
+    }
+  });
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -98,36 +108,47 @@ export default async function DashboardPage() {
           {/* Main Content Area */}
           <div className="lg:col-span-2 space-y-8">
 
-            {/* Continue Learning - Static Placeholder for now, could be dynamic */}
+            {/* Continue Learning & Actions */}
             <div className="space-y-4">
               <h2 className="text-xl font-bold flex items-center gap-2">
                 <Award className="h-5 w-5 text-primary" /> Continue Learning
               </h2>
               <div className="grid md:grid-cols-2 gap-4">
-                <Link href="/learn/aws-cloud-practitioner-foundational" className="group">
-                  <Card className="h-full hover:shadow-md transition-shadow border-l-4 border-l-primary cursor-pointer group-hover:bg-muted/50">
-                    <CardHeader className="pb-2">
-                      <CardTitle className="text-base">AWS Cloud Practitioner</CardTitle>
-                      <CardDescription>Cloud Computing</CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                      <div className="flex items-center justify-between text-sm mt-2">
-                        <span className="text-muted-foreground">3 Modules Left</span>
-                        <span className="font-medium text-primary">Resume &rarr;</span>
-                      </div>
-                    </CardContent>
-                  </Card>
-                </Link>
-                <Link href="/mock-tests/aws-cloud-practitioner-foundational" className="group">
+
+                {/* Dynamic Resume Card */}
+                {recentAttempts.length > 0 && recentAttempts[0].certificationId ? (
+                  // We need to fetch the certification details. Since we can't easily do it inside the map without N+1 or changing the top query, 
+                  // let's assume we can fetch it above or just use a generic 'Resume Last Session' if we don't want to complicate the query right now.
+                  // BETTER: Let's fetch the certification for the last attempt in the main component body.
+                  <ResumeCard userId={session.user.id} />
+                ) : (
+                  <Link href="/certifications" className="group">
+                    <Card className="h-full hover:shadow-md transition-shadow border-l-4 border-l-primary cursor-pointer group-hover:bg-muted/50">
+                      <CardHeader className="pb-2">
+                        <CardTitle className="text-base">Start Your First Certification</CardTitle>
+                        <CardDescription>Browse our catalog</CardDescription>
+                      </CardHeader>
+                      <CardContent>
+                        <div className="flex items-center justify-between text-sm mt-2">
+                          <span className="text-muted-foreground">0 Modules Started</span>
+                          <span className="font-medium text-primary">Explore &rarr;</span>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  </Link>
+                )}
+
+                {/* Generic Mock Exams Card */}
+                <Link href="/mock-tests" className="group">
                   <Card className="h-full hover:shadow-md transition-shadow border-l-4 border-l-orange-500 cursor-pointer group-hover:bg-muted/50">
                     <CardHeader className="pb-2">
-                      <CardTitle className="text-base">Mock Test: Full Standard</CardTitle>
-                      <CardDescription>Simulation Exam</CardDescription>
+                      <CardTitle className="text-base">Mock Exams</CardTitle>
+                      <CardDescription>Full-length simulations</CardDescription>
                     </CardHeader>
                     <CardContent>
                       <div className="flex items-center justify-between text-sm mt-2">
-                        <span className="text-muted-foreground">65 Questions</span>
-                        <span className="font-medium text-orange-600">Start Now &rarr;</span>
+                        <span className="text-muted-foreground">Practice real scenarios</span>
+                        <span className="font-medium text-orange-600">View All &rarr;</span>
                       </div>
                     </CardContent>
                   </Card>
@@ -205,7 +226,7 @@ export default async function DashboardPage() {
                   {weakConcepts.slice(0, 5).map((concept, i) => (
                     <div key={i} className="space-y-1">
                       <div className="flex justify-between text-sm">
-                        <span className="font-medium truncate max-w-[180px]" title={concept}>{concept}</span>
+                        <span className="font-medium truncate max-w-[180px]" title={concept.name}>{concept.name}</span>
                         <span className="text-muted-foreground text-xs">Needs Focus</span>
                       </div>
                       <div className="h-2 w-full bg-muted rounded-full overflow-hidden">
@@ -251,5 +272,52 @@ function QuickActionTile({ icon, label, href }: { icon: React.ReactNode, label: 
       <span className="text-xs font-medium">{label}</span>
     </Link>
   )
+}
+
+async function ResumeCard({ userId }: { userId: string }) {
+  const lastAttempt = await prisma.attempt.findFirst({
+    where: { userId, certificationId: { not: null } },
+    orderBy: { startedAt: "desc" },
+    include: { certification: true }
+  });
+
+  if (!lastAttempt || !lastAttempt.certification) {
+    // Fallback
+    return (
+      <Link href="/certifications" className="group">
+        <Card className="h-full hover:shadow-md transition-shadow border-l-4 border-l-primary cursor-pointer group-hover:bg-muted/50">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base">Start Your First Certification</CardTitle>
+            <CardDescription>Browse our catalog</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="flex items-center justify-between text-sm mt-2">
+              <span className="text-muted-foreground">0 Modules Started</span>
+              <span className="font-medium text-primary">Explore &rarr;</span>
+            </div>
+          </CardContent>
+        </Card>
+      </Link>
+    );
+  }
+
+  const cert = lastAttempt.certification;
+
+  return (
+    <Link href={`/certifications/${cert.slug}`} className="group">
+      <Card className="h-full hover:shadow-md transition-shadow border-l-4 border-l-primary cursor-pointer group-hover:bg-muted/50">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base truncate" title={cert.name}>{cert.name}</CardTitle>
+          <CardDescription>Resume your learning</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="flex items-center justify-between text-sm mt-2">
+            <span className="text-muted-foreground">Last active: {new Date(lastAttempt.startedAt).toLocaleDateString()}</span>
+            <span className="font-medium text-primary">Resume &rarr;</span>
+          </div>
+        </CardContent>
+      </Card>
+    </Link>
+  );
 }
 

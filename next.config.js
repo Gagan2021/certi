@@ -78,7 +78,7 @@ const nextConfig = {
         headers: [
           {
             key: 'Access-Control-Allow-Origin',
-            value: isDev ? '*' : process.env.NEXTAUTH_URL || 'https://your-domain.com',
+            value: isDev ? '*' : process.env.NEXTAUTH_URL || 'http://localhost:3000',
           },
           {
             key: 'Access-Control-Allow-Methods',

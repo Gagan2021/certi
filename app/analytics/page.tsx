@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 
 export default async function AnalyticsPage() {
   const session = await requireAuth("/analytics");
-  
+
   const userAnalytics = await prisma.userAnalytics.findUnique({
     where: { userId: session.user.id },
   });
@@ -31,7 +31,7 @@ export default async function AnalyticsPage() {
   const weakConceptStats = await prisma.weakConceptStats.findMany({
     where: {
       userId: session.user.id,
-      attemptCount: { gte: 3 },
+      attemptCount: { gte: 1 },
     },
     include: {
       concept: {
@@ -170,11 +170,11 @@ export default async function AnalyticsPage() {
                         </p>
                       </div>
                       <div className="text-right">
-                          <p className="font-semibold">
-                            {attempt.score !== null && attempt.score !== undefined
-                              ? `${Math.round(attempt.score)}%`
-                              : "—"}
-                          </p>
+                        <p className="font-semibold">
+                          {attempt.score !== null && attempt.score !== undefined
+                            ? `${Math.round(attempt.score)}%`
+                            : "—"}
+                        </p>
                         <p className="text-sm text-muted-foreground">
                           {attempt.correctCount}/{attempt.totalQuestions}
                         </p>

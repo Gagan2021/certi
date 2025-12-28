@@ -14,7 +14,7 @@ export default async function AdminLayout({
       <AdminHeader />
       <div className="flex flex-1 overflow-hidden">
         <AdminSidebar />
-        <main className="flex-1 flex flex-col overflow-hidden p-8">{children}</main>
+        <main className="flex-1 flex flex-col overflow-y-auto bg-slate-50/50 p-6 md:p-8 no-scrollbar">{children}</main>
       </div>
     </div>
   );

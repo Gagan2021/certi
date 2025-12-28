@@ -3,16 +3,12 @@ import { prisma } from "@/lib/prisma";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { z } from "zod";
-import OpenAI from "openai";
+import { getAIConfig, generateAICompletion } from "@/lib/ai-client";
 
 const generateMockTestSchema = z.object({
   certificationId: z.string().min(1),
   totalQuestions: z.number().min(5).max(100).default(50),
-  difficulty: z.enum(["advanced", "expert", "mixed"]).default("advanced"),
-});
-
-const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY,
+  difficulty: z.enum(["easy", "medium", "hard", "expert", "mixed"]).default("medium"),
 });
 
 export async function POST(req: NextRequest) {
@@ -50,27 +46,28 @@ export async function POST(req: NextRequest) {
       where: { email: session.user.email },
     });
 
+    // Get AI Config
+    const aiConfig = await getAIConfig("mock");
+
     // Generate mock test name using AI
-    const nameResponse = await openai.chat.completions.create({
-      model: "gpt-4o-mini",
-      messages: [
+    let mockTestName = `${certification.name} Mock Test ${new Date().toLocaleDateString()}`;
+    try {
+      const completion = await generateAICompletion(aiConfig, [
         {
           role: "user",
           content: `Generate a professional mock test name for ${certification.name} certification. 
-          The name should be concise, descriptive, and indicate it's a mock test.
-          Return only the name, nothing else.`,
-        },
-      ],
-      max_tokens: 50,
-    });
+            The name should be concise, descriptive, and indicate it's a mock test.
+            Return only the name, nothing else.`,
+        }
+      ], { maxTokens: 50 });
 
-    const mockTestName =
-      nameResponse.choices[0]?.message?.content?.trim() ||
-      `${certification.name} Mock Test ${new Date().toLocaleDateString()}`;
+      mockTestName = completion.trim() || mockTestName;
+    } catch (e) {
+      console.warn("Failed to generate name with AI, using default.", e);
+    }
 
     // Get questions with higher difficulty
-    const minDifficulty =
-      validatedData.difficulty === "expert" ? 4 : validatedData.difficulty === "advanced" ? 3 : 2;
+    const minDifficulty = 1; // Fetch all difficulties to allow balancing
 
     const questions = await prisma.question.findMany({
       where: {
@@ -100,23 +97,23 @@ export async function POST(req: NextRequest) {
     );
 
     // Generate description using AI based on selected questions
-    const descriptionResponse = await openai.chat.completions.create({
-      model: "gpt-4o-mini",
-      messages: [
+    let mockTestDescription = `${validatedData.difficulty.charAt(0).toUpperCase() + validatedData.difficulty.slice(1)} level mock test for ${certification.name} with ${selectedQuestions.length} questions`;
+
+    try {
+      const completion = await generateAICompletion(aiConfig, [
         {
           role: "user",
           content: `Create a brief, professional description for a mock test for ${certification.name} certification.
-          The test has ${selectedQuestions.length} questions with ${validatedData.difficulty} difficulty level.
-          The description should be 1-2 sentences and highlight the test's purpose and difficulty.
-          Return only the description, nothing else.`,
-        },
-      ],
-      max_tokens: 100,
-    });
+            The test has ${selectedQuestions.length} questions with ${validatedData.difficulty} difficulty level.
+            The description should be 1-2 sentences and highlight the test's purpose and difficulty.
+            Return only the description, nothing else.`,
+        }
+      ], { maxTokens: 100 });
 
-    const mockTestDescription =
-      descriptionResponse.choices[0]?.message?.content?.trim() ||
-      `${validatedData.difficulty.charAt(0).toUpperCase() + validatedData.difficulty.slice(1)} level mock test for ${certification.name} with ${selectedQuestions.length} questions`;
+      mockTestDescription = completion.trim() || mockTestDescription;
+    } catch (e) {
+      console.warn("Failed to generate description with AI, using default.", e);
+    }
 
     // Create mock test
     const mockTest = await prisma.mockTest.create({
@@ -165,23 +162,41 @@ function selectBalancedQuestions(
   const selected: Array<{ id: string; difficulty: number }> = [];
 
   if (difficulty === "expert") {
+    const hard = shuffled.filter((q) => q.difficulty >= 5);
+    const medium = shuffled.filter((q) => q.difficulty === 4);
+
+    // 70% expert, 30% hard
+    const hardCount = Math.ceil(count * 0.7);
+    selected.push(...hard.slice(0, hardCount));
+    selected.push(...medium.slice(0, count - hardCount));
+  } else if (difficulty === "hard") {
     const hard = shuffled.filter((q) => q.difficulty >= 4);
     const medium = shuffled.filter((q) => q.difficulty === 3);
 
+    // 60% hard, 40% medium
     const hardCount = Math.ceil(count * 0.6);
-    const mediumCount = count - hardCount;
-
     selected.push(...hard.slice(0, hardCount));
+    selected.push(...medium.slice(0, count - hardCount));
+  } else if (difficulty === "medium") {
+    const medium = shuffled.filter((q) => q.difficulty === 3);
+    const hard = shuffled.filter((q) => q.difficulty === 4);
+    const easy = shuffled.filter((q) => q.difficulty === 2);
+
+    // 60% medium, 20% hard, 20% easy
+    const mediumCount = Math.ceil(count * 0.6);
+    const othersCount = Math.floor((count - mediumCount) / 2);
+
     selected.push(...medium.slice(0, mediumCount));
-  } else if (difficulty === "advanced") {
-    const hard = shuffled.filter((q) => q.difficulty >= 4);
+    selected.push(...hard.slice(0, othersCount));
+    selected.push(...easy.slice(0, count - mediumCount - othersCount));
+  } else if (difficulty === "easy") {
+    const easy = shuffled.filter((q) => q.difficulty <= 2);
     const medium = shuffled.filter((q) => q.difficulty === 3);
 
-    const hardCount = Math.ceil(count * 0.5);
-    const mediumCount = count - hardCount;
-
-    selected.push(...hard.slice(0, hardCount));
-    selected.push(...medium.slice(0, mediumCount));
+    // 70% easy, 30% medium
+    const easyCount = Math.ceil(count * 0.7);
+    selected.push(...easy.slice(0, easyCount));
+    selected.push(...medium.slice(0, count - easyCount));
   } else {
     // mixed
     const easy = shuffled.filter((q) => q.difficulty <= 2);
@@ -192,6 +207,13 @@ function selectBalancedQuestions(
     selected.push(...easy.slice(0, eachCount));
     selected.push(...medium.slice(0, eachCount));
     selected.push(...hard.slice(0, eachCount));
+  }
+
+  // Fill validation - if not enough specific difficulty, fill with ANY remaining unique questions
+  if (selected.length < count) {
+    const selectedIds = new Set(selected.map(q => q.id));
+    const remaining = shuffled.filter(q => !selectedIds.has(q.id));
+    selected.push(...remaining.slice(0, count - selected.length));
   }
 
   return selected.slice(0, count);

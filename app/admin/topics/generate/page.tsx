@@ -12,7 +12,6 @@ import {
 } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Slider } from "@/components/ui/slider";
 import { useToast } from "@/components/ui/use-toast";
 import { Loader2, Sparkles, CheckCircle2, AlertCircle } from "lucide-react";
 
@@ -35,7 +34,6 @@ export default function GenerateTopicsPage() {
   const { toast } = useToast();
   const [certifications, setCertifications] = useState<Certification[]>([]);
   const [selectedCert, setSelectedCert] = useState<string>("");
-  const [topicCount, setTopicCount] = useState(10);
   const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [generatedTopics, setGeneratedTopics] = useState<GeneratedTopic[]>([]);
@@ -79,7 +77,6 @@ export default function GenerateTopicsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           certificationId: selectedCert,
-          count: topicCount,
         }),
       });
 
@@ -138,23 +135,8 @@ export default function GenerateTopicsPage() {
                 ))}
               </SelectContent>
             </Select>
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="topic-count">
-              Number of Topics: <span className="font-bold">{topicCount}</span>
-            </Label>
-            <Slider
-              id="topic-count"
-              min={1}
-              max={20}
-              step={1}
-              value={[topicCount]}
-              onValueChange={(v) => setTopicCount(v[0])}
-              className="mt-2"
-            />
-            <p className="text-xs text-muted-foreground">
-              Generate between 1 and 20 topics
+            <p className="text-xs text-muted-foreground pt-1">
+              AI will automatically generate ALL relevant topics and concepts for this certification.
             </p>
           </div>
 
