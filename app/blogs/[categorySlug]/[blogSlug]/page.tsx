@@ -8,6 +8,8 @@ import { Calendar } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeRaw from "rehype-raw";
+import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
+import { vscDarkPlus } from "react-syntax-highlighter/dist/esm/styles/prism";
 import Mermaid from "@/components/mermaid";
 import { KnowledgeCheck } from "@/components/knowledge-check";
 import { BlogMobileNav } from "@/components/blog-mobile-nav";
@@ -133,18 +135,44 @@ export default async function BlogPage({ params }: BlogPageProps) {
                       remarkPlugins={[remarkGfm]}
                       rehypePlugins={[rehypeRaw]}
                       components={{
+                        code({ className, children, ...props }: any) {
+                          const match = /language-(\w+)/.exec(className || "");
+                          // If it's a mermaid block, let the pre tag handle it (via children) or handled later. 
+                          // Actually, ReactMarkdown passes the code content as children to 'code', and 'code' is inside 'pre'.
+                          // But we want to intercept the block.
+                          if (className === "language-mermaid") return null;
+
+                          // Inline code (no language specified)
+                          if (!match) {
+                            return (
+                              <code className="bg-secondary px-1.5 py-0.5 rounded text-sm font-mono text-primary font-bold" {...props}>
+                                {children}
+                              </code>
+                            );
+                          }
+
+                          // Code block with syntax highlighting
+                          return (
+                            <SyntaxHighlighter
+                              style={vscDarkPlus}
+                              language={match[1]}
+                              PreTag="div"
+                              className="rounded-md border my-4 !bg-[#1e1e1e] text-sm leading-relaxed"
+                              showLineNumbers={true}
+                              {...props}
+                            >
+                              {String(children).replace(/\n$/, "")}
+                            </SyntaxHighlighter>
+                          );
+                        },
                         pre: (props: any) => {
                           const { children } = props;
+                          // Check if it's a mermaid block
                           if (children && children.props && children.props.className === "language-mermaid") {
                             return <Mermaid chart={children.props.children} />;
                           }
-                          return <pre className="bg-secondary/50 p-4 rounded-lg overflow-x-auto border my-4">{children}</pre>;
-                        },
-                        code: (props: any) => {
-                          const { children, className } = props;
-                          if (className === "language-mermaid") return null;
-                          if (!className) return <code className="bg-secondary px-1.5 py-0.5 rounded text-sm font-mono text-primary">{children}</code>;
-                          return <code className={className}>{children}</code>;
+                          // Just render children (which will be the SyntaxHighlighter from code component, OR raw text if something weird happens)
+                          return <div className="not-prose">{children}</div>;
                         },
                         h2: ({ children }) => <h2 className="text-2xl font-bold mt-8 mb-4 border-b pb-2">{children}</h2>,
                         h3: ({ children }) => <h3 className="text-xl font-semibold mt-6 mb-3">{children}</h3>,
