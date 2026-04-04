@@ -1,4 +1,4 @@
-# Quick Start Guide - CertPlatform
+# Quick Start Guide - CertiPrep
 
 ## 🚀 Getting Started
 
@@ -241,8 +241,8 @@ vercel
 
 ### Docker
 ```bash
-docker build -t certplatform .
-docker run -p 3000:3000 certplatform
+docker build -t certiprep .
+docker run -p 3000:3000 certiprep
 ```
 
 ### Manual
@@ -276,7 +276,7 @@ npm start
 
 - Help Center: `/help-center`
 - Contact: `/contact`
-- Email: support@certplatform.com
+- Email: support@certiprep.space
 
 ---
 

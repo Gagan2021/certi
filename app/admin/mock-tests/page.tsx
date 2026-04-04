@@ -44,7 +44,7 @@ export default function MockTestsPage() {
   const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [totalQuestions, setTotalQuestions] = useState(50);
-  const [difficulty, setDifficulty] = useState<"easy" | "medium" | "hard" | "expert">("medium");
+  // Note: Difficulty is now auto-determined based on certification level
   const [mockTestName, setMockTestName] = useState("");
   const [source, setSource] = useState<"ai" | "bank">("ai");
 
@@ -114,7 +114,7 @@ export default function MockTestsPage() {
         body: JSON.stringify({
           certificationId: selectedCert,
           totalQuestions,
-          difficulty,
+          // Difficulty is auto-determined by backend based on certification name
         }),
       });
 
@@ -127,7 +127,6 @@ export default function MockTestsPage() {
       setMockTests([data.mockTest, ...mockTests]);
       setMockTestName("");
       setTotalQuestions(50);
-      setDifficulty("medium");
 
       toast({
         title: "Success",
@@ -236,22 +235,7 @@ export default function MockTestsPage() {
               </Select>
             </div>
 
-            <div className="grid gap-6 md:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="difficulty">Difficulty Level</Label>
-                <Select value={difficulty} onValueChange={(v: any) => setDifficulty(v)}>
-                  <SelectTrigger id="difficulty">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="easy">Easy (Beginner Level)</SelectItem>
-                    <SelectItem value="medium">Medium (Intermediate Level)</SelectItem>
-                    <SelectItem value="hard">Hard (Advanced Level)</SelectItem>
-                    <SelectItem value="expert">Expert (Mastery Level)</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
+            <div className="grid gap-6 md:grid-cols-1">
               <div className="space-y-2">
                 <Label htmlFor="questions">
                   Total Questions: <span className="font-bold">{totalQuestions}</span>
@@ -265,6 +249,9 @@ export default function MockTestsPage() {
                   onValueChange={(v) => setTotalQuestions(v[0])}
                   className="mt-2"
                 />
+                <p className="text-xs text-muted-foreground mt-2">
+                  💡 Question difficulty will be automatically set based on the certification level (e.g., Fundamentals = Beginner, Associate = Intermediate, Professional = Expert)
+                </p>
               </div>
             </div>
 

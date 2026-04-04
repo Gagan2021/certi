@@ -5,7 +5,7 @@ import { Navbar } from "@/components/navbar";
 import { Zap, BookOpen, TrendingUp, Sparkles } from "lucide-react";
 
 export const metadata: Metadata = {
-  title: "Upcoming Features - Certification Practice Platform",
+  title: "Upcoming Features - CertiPrep",
   description: "Exciting new features coming soon to enhance your learning experience",
 };
 
@@ -125,8 +125,8 @@ export default function UpcomingPage() {
             <CardContent>
               <p className="text-sm text-muted-foreground">
                 Have a feature request? We'd love to hear from you. Contact us at{" "}
-                <a href="mailto:chaudharygagn661@gmail.com" className="text-primary hover:underline">
-                  chaudharygagan661@gmail.com
+                <a href="mailto:support@certiprep.space" className="text-primary hover:underline">
+                  support@certiprep.space
                 </a>
               </p>
             </CardContent>

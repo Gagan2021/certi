@@ -37,16 +37,18 @@ export function KnowledgeCheck({ question, options, answer, explanation }: Knowl
                     <div className="p-6 pt-2">
                         <h3 className="text-lg font-medium mb-4 text-foreground/90">{question}</h3>
 
-                        <ul className="space-y-3 mb-6">
-                            {options.map((option, idx) => (
-                                <li key={idx} className="flex items-start gap-3 p-3 rounded-lg border border-transparent hover:border-border/50 bg-background/50 hover:bg-background transition-colors">
-                                    <span className="flex-none mt-0.5 w-6 h-6 rounded-full bg-secondary text-secondary-foreground flex items-center justify-center text-xs font-bold">
-                                        {String.fromCharCode(65 + idx)}
-                                    </span>
-                                    <span className="text-muted-foreground">{option}</span>
-                                </li>
-                            ))}
-                        </ul>
+                        {options && options.length > 0 && (
+                            <ul className="space-y-3 mb-6">
+                                {options.map((option, idx) => (
+                                    <li key={idx} className="flex items-start gap-3 p-3 rounded-lg border border-transparent hover:border-border/50 bg-background/50 hover:bg-background transition-colors">
+                                        <span className="flex-none mt-0.5 w-6 h-6 rounded-full bg-secondary text-secondary-foreground flex items-center justify-center text-xs font-bold">
+                                            {String.fromCharCode(65 + idx)}
+                                        </span>
+                                        <span className="text-muted-foreground">{option}</span>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
 
                         <div className="rounded-lg bg-green-500/10 border border-green-500/20 p-4 animate-in fade-in slide-in-from-top-2">
                             <div className="flex items-start gap-3">

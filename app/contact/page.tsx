@@ -8,8 +8,11 @@ import { ContactForm } from "@/components/contact/contact-form";
 import { Mail, MessageSquare } from "lucide-react";
 
 export const metadata = {
-  title: "Contact Us - Certification Practice Platform",
-  description: "Get in touch with CertPlatform. We're here to help with your certification journey.",
+  title: {
+    default: "Contact Us - CertiPrep",
+    template: "%s | CertiPrep"
+  },
+  description: "Get in touch with CertiPrep. We're here to help with your certification journey.",
 };
 
 export default function ContactPage() {
@@ -44,7 +47,7 @@ export default function ContactPage() {
                 <Mail className="h-6 w-6 text-primary mb-2" />
                 <h3 className="font-semibold mb-2">Email Support</h3>
                 <p className="text-sm text-muted-foreground">
-                  For general inquiries, email us at support@certplatform.com
+                  For general inquiries, email us at support@certiprep.space
                 </p>
               </CardContent>
             </Card>

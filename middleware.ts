@@ -46,6 +46,12 @@ export default withAuth(
       response.headers.set(key, value);
     });
 
+    // Pass pathname to server components
+    response.headers.set("x-middleware-pathname", pathname);
+    response.headers.set("x-middleware-search", search);
+
+
+
     // Add HSTS in production
     if (process.env.NODE_ENV === "production") {
       response.headers.set(

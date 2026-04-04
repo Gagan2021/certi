@@ -6,8 +6,10 @@ import { Badge } from "@/components/ui/badge";
 import { BrainCircuit, BookOpen, ChevronRight, GraduationCap, FileCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
+export const dynamic = 'force-dynamic';
+
 export const metadata = {
-  title: "Mock Tests | CertPlatform",
+  title: "Mock Tests | CertiPrep",
   description: "Select a certification to view available mock tests.",
 };
 

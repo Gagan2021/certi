@@ -116,8 +116,33 @@ export default async function PracticePage({ params }: Props) {
     notFound();
   }
 
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Quiz",
+    "name": `${data.certification.name} - ${data.topic.name} Practice Quiz`,
+    "description": `Practice questions for ${data.topic.name} in ${mode} mode.`,
+    "educationalUse": "Practice",
+    "learningResourceType": "Assessment",
+    "about": {
+      "@type": "Thing",
+      "name": data.topic.name
+    },
+    "hasPart": data.questions.map((q) => ({
+      "@type": "Question",
+      "name": q.text.slice(0, 150),
+      "suggestedAnswer": {
+        "@type": "Answer",
+        "text": q.options.find((o) => o.isCorrect)?.text || "Correct Answer"
+      }
+    }))
+  };
+
   return (
     <div className="min-h-screen">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      />
       <Navbar />
       <PracticeInterface
         certification={data.certification}

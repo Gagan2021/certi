@@ -19,7 +19,7 @@ export function Footer() {
           <div className="space-y-4">
             <Link href="/" className="flex items-center space-x-2">
               <BookOpen className="h-6 w-6 text-primary" />
-              <span className="text-xl font-bold">CertPlatform</span>
+              <span className="text-xl font-bold">CertiPrep</span>
             </Link>
             <p className="text-sm text-muted-foreground">
               Master IT certifications with AI-powered practice tests and adaptive learning.
@@ -39,11 +39,7 @@ export function Footer() {
                   Blogs
                 </Link>
               </li>
-              <li>
-                <Link href="/leaderboard" className="text-muted-foreground hover:text-foreground">
-                  Leaderboard
-                </Link>
-              </li>
+
             </ul>
           </div>
 
@@ -101,7 +97,7 @@ export function Footer() {
         </div>
 
         <div className="mt-8 pt-8 border-t text-center text-sm text-muted-foreground">
-          <p>&copy; {new Date().getFullYear()} CertPlatform. All rights reserved.</p>
+          <p>&copy; {new Date().getFullYear()} CertiPrep. All rights reserved.</p>
         </div>
       </div>
     </footer>

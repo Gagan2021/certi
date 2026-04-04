@@ -133,18 +133,38 @@ export async function generateAICompletion(
             const systemMessage = messages.find(m => m.role === "system")?.content;
             const userMessages = messages.filter(m => m.role !== "system");
 
-            const response = await client.messages.create({
-                model,
-                max_tokens: maxTokens,
-                system: systemMessage,
-                messages: userMessages.map(m => ({
-                    role: m.role as "user" | "assistant",
-                    content: m.content,
-                })),
-            });
+            try {
+                const response = await client.messages.create({
+                    model,
+                    max_tokens: maxTokens,
+                    system: systemMessage,
+                    messages: userMessages.map(m => ({
+                        role: m.role as "user" | "assistant",
+                        content: m.content,
+                    })),
+                });
 
-            const textBlock = response.content.find(c => c.type === "text");
-            return textBlock?.type === "text" ? textBlock.text : "";
+                const textBlock = response.content.find(c => c.type === "text");
+                return textBlock?.type === "text" ? textBlock.text : "";
+            } catch (error: any) {
+                // Fallback to OpenAI if Anthropic fails (billing, access denied, etc.)
+                const errorStatus = error?.status || error?.error?.status;
+                if ([400, 401, 402, 403, 429].includes(errorStatus)) {
+                    console.warn(`Anthropic API failed with status ${errorStatus}. Falling back to OpenAI gpt-4o-mini.`);
+                    console.warn(`Error message: ${error?.error?.message || error?.message}`);
+
+                    // Fallback to OpenAI
+                    const openaiClient = getOpenAIClient();
+                    const fallbackResponse = await openaiClient.chat.completions.create({
+                        model: "gpt-4o-mini",
+                        messages: messages,
+                        max_tokens: maxTokens,
+                        temperature: temperature,
+                    });
+                    return fallbackResponse.choices[0]?.message?.content || "";
+                }
+                throw error;
+            }
         }
 
         case "xai": {
@@ -203,19 +223,38 @@ import { prisma } from "@/lib/prisma";
 // ... existing code ...
 
 // Helper to get AI config from environment or settings
-export async function getAIConfig(task: "mock" | "blog" | "question" | "topic"): Promise<AIClientConfig> {
-    const providerEnvMap = {
+export async function getAIConfig(task: "mock" | "blog" | "question" | "topic" | "verification"): Promise<AIClientConfig> {
+    const providerEnvMap: Record<string, string> = {
         mock: "AI_MOCK_GENERATION_PROVIDER",
         blog: "AI_BLOG_GENERATION_PROVIDER",
         question: "AI_QUESTION_GENERATION_PROVIDER",
         topic: "AI_TOPIC_GENERATION_PROVIDER",
+        verification: "AI_VERIFICATION_PROVIDER",
     };
 
-    const modelEnvMap = {
+    const modelEnvMap: Record<string, string> = {
         mock: "AI_MOCK_GENERATION_MODEL",
         blog: "AI_BLOG_GENERATION_MODEL",
         question: "AI_QUESTION_GENERATION_MODEL",
         topic: "AI_TOPIC_GENERATION_MODEL",
+        verification: "AI_VERIFICATION_MODEL",
+    };
+
+    // Default models per task (OpenAI for verification - more reliable)
+    const defaultProviders: Record<string, string> = {
+        mock: "anthropic",
+        blog: "anthropic",
+        question: "anthropic",
+        topic: "anthropic",
+        verification: "openai", // OpenAI is more reliable for verification
+    };
+
+    const defaultModels: Record<string, string> = {
+        mock: "claude-4-sonnet",
+        blog: "claude-4-sonnet",
+        question: "claude-4-sonnet",
+        topic: "claude-4-sonnet",
+        verification: "gpt-4o-mini", // Fast and reliable for verification
     };
 
     // Try to get from database first
@@ -237,7 +276,7 @@ export async function getAIConfig(task: "mock" | "blog" | "question" | "topic"):
 
     // Fallback to environment variables or defaults
     return {
-        provider: (process.env[providerEnvMap[task]] || "anthropic") as AIProvider,
-        model: process.env[modelEnvMap[task]] || "claude-4-sonnet",
+        provider: (process.env[providerEnvMap[task]] || defaultProviders[task] || "openai") as AIProvider,
+        model: process.env[modelEnvMap[task]] || defaultModels[task] || "gpt-4o-mini",
     };
 }

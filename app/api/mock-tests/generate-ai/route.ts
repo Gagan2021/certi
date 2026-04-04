@@ -10,7 +10,8 @@ import { getAIConfig, generateAICompletion } from "@/lib/ai-client";
 const generateMockTestSchema = z.object({
   certificationId: z.string().min(1),
   totalQuestions: z.number().min(5).max(100).default(50),
-  difficulty: z.enum(["easy", "medium", "hard", "expert", "mixed"]).default("medium"),
+  // Difficulty is now optional - will be auto-determined from certification name
+  difficulty: z.enum(["easy", "medium", "hard", "expert", "mixed"]).optional(),
 });
 
 interface GeneratedQuestion {
@@ -54,6 +55,67 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // AUTO-DETECT DIFFICULTY FROM CERTIFICATION NAME
+    // This ensures questions match the actual exam level
+    function detectDifficultyFromCertification(certName: string): "easy" | "medium" | "hard" | "expert" {
+      const name = certName.toLowerCase();
+
+      // Beginner/Entry Level Patterns
+      if (
+        name.includes("fundamentals") ||
+        name.includes("foundation") ||
+        name.includes("essentials") ||
+        name.includes("cloud practitioner") ||
+        name.includes("az-900") ||
+        name.includes("clf-c0") || // AWS Cloud Practitioner
+        name.includes("basic") ||
+        name.includes("entry") ||
+        name.includes("beginner")
+      ) {
+        return "easy";
+      }
+
+      // Intermediate/Associate Level Patterns
+      if (
+        name.includes("associate") ||
+        name.includes("administrator") ||
+        name.includes("developer") ||
+        name.includes("az-104") ||
+        name.includes("az-204") ||
+        name.includes("saa-c0") || // AWS Solutions Architect Associate
+        name.includes("dva-c0") || // AWS Developer Associate
+        name.includes("soa-c0") || // AWS SysOps Associate
+        name.includes("ckad") ||   // Kubernetes Application Developer
+        name.includes("intermediate")
+      ) {
+        return "medium";
+      }
+
+      // Advanced/Professional Level Patterns
+      if (
+        name.includes("professional") ||
+        name.includes("specialty") ||
+        name.includes("expert") ||
+        name.includes("architect") ||
+        name.includes("az-305") ||
+        name.includes("az-400") ||
+        name.includes("sap-c0") || // AWS Solutions Architect Professional
+        name.includes("dop-c0") || // AWS DevOps Professional
+        name.includes("cka") ||    // Kubernetes Administrator
+        name.includes("cks") ||    // Kubernetes Security
+        name.includes("advanced") ||
+        name.includes("senior")
+      ) {
+        return "expert";
+      }
+
+      // Default to medium (most common exam level)
+      return "medium";
+    }
+
+    // Use provided difficulty OR auto-detect from certification name
+    const difficulty = validatedData.difficulty || detectDifficultyFromCertification(certification.name);
+
     // Get user for tracking
     const user = await prisma.user.findUnique({
       where: { email: session.user.email },
@@ -61,16 +123,16 @@ export async function POST(req: NextRequest) {
 
     // Get topics and concepts for context
     const topicsList = certification.topics
-      .map((t) => `${t.name} (${t.concepts.map((c) => c.name).join(", ")})`)
+      .map((t: { name: string; concepts: { name: string }[] }) => `${t.name} (${t.concepts.map((c: { name: string }) => c.name).join(", ")})`)
       .join("\n");
 
-    // Difficulty mapping for AI
+    // Difficulty mapping for AI prompt
     const difficultyMap: Record<string, string> = {
-      easy: "beginner/foundational",
-      medium: "intermediate/professional",
-      hard: "advanced/expert",
-      expert: "expert/mastery level",
-      mixed: "mixed difficulty levels",
+      easy: "beginner/foundational - suitable for entry-level certification exams",
+      medium: "intermediate/associate - suitable for associate-level certification exams",
+      hard: "advanced/professional - suitable for professional-level certification exams",
+      expert: "expert/mastery - suitable for specialty and architect-level certification exams",
+      mixed: "mixed difficulty levels covering beginner to expert",
     };
 
     // Count existing mock tests for this certification to generate sequential name
@@ -84,15 +146,15 @@ export async function POST(req: NextRequest) {
     // Get AI Config
     const aiConfig = await getAIConfig("mock");
 
-    // Generate mock test description
-    let mockTestDescription = `${validatedData.difficulty.charAt(0).toUpperCase() + validatedData.difficulty.slice(1)} level mock test for ${certification.name} with ${validatedData.totalQuestions} AI-generated questions`;
+    // Generate mock test description with detected difficulty
+    let mockTestDescription = `${difficulty.charAt(0).toUpperCase() + difficulty.slice(1)} level mock test for ${certification.name} with ${validatedData.totalQuestions} AI-generated questions`;
 
     try {
       const description = await generateAICompletion(aiConfig, [
         {
           role: "user",
           content: `Create a brief, professional description for a mock test for ${certification.name} certification.
-            Difficulty Level: ${difficultyMap[validatedData.difficulty]}
+            Difficulty Level: ${difficultyMap[difficulty]}
             Number of Questions: ${validatedData.totalQuestions}
             The description should be 1-2 sentences highlighting the test's purpose, difficulty level, and what it covers.
             Return only the description, nothing else.`
@@ -107,15 +169,16 @@ export async function POST(req: NextRequest) {
     }
 
     // Generate questions using AI
-    console.log(`Generating ${validatedData.totalQuestions} questions for ${certification.name}...`);
+    console.log(`Generating ${validatedData.totalQuestions} questions for ${certification.name} at ${difficulty} level...`);
 
     const generatedQuestions = await generateQuestionsWithAI(
       aiConfig,
       certification.name,
       certification.topics,
       validatedData.totalQuestions,
-      validatedData.difficulty,
-      difficultyMap[validatedData.difficulty]
+      difficulty,
+      difficultyMap[difficulty],
+      validatedData.certificationId // Pass certificationId for duplicate checking
     );
 
     if (generatedQuestions.length === 0) {
@@ -132,7 +195,7 @@ export async function POST(req: NextRequest) {
     const savedQuestions = await saveGeneratedQuestions(
       generatedQuestions,
       validatedData.certificationId,
-      validatedData.difficulty
+      difficulty
     );
 
     // ... create mock test ...
@@ -147,7 +210,7 @@ export async function POST(req: NextRequest) {
         totalQuestions: savedQuestions.length,
         timeLimit: Math.ceil((savedQuestions.length / 60) * 90),
         passingScore: 70, // Standard passing score
-        difficulty: validatedData.difficulty,
+        difficulty: difficulty,
         questionIds: questionIdArray,
         generatedBy: user?.id,
         isPublished: false,
@@ -187,10 +250,54 @@ async function generateQuestionsWithAI(
   topics: any[],
   totalQuestions: number,
   difficulty: string,
-  difficultyLevel: string
+  difficultyLevel: string,
+  certificationId: string // Added for duplicate checking
 ): Promise<GeneratedQuestion[]> {
   const generatedQuestions: GeneratedQuestion[] = [];
   const BATCH_SIZE = 5;
+
+  // DUPLICATE PREVENTION: Fetch existing questions for this certification
+  const existingQuestions = await prisma.question.findMany({
+    where: { certificationId },
+    select: { question: true },
+  });
+
+  // Create a Set of normalized question texts for O(1) lookup
+  const existingQuestionSet = new Set(
+    existingQuestions.map((q: { question: string }) => normalizeQuestion(q.question))
+  );
+
+  // Also track questions generated in this batch to avoid duplicates within the batch
+  const batchQuestionSet = new Set<string>();
+
+  // Helper function to normalize question text for comparison
+  function normalizeQuestion(text: string): string {
+    return text
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, '') // Remove special characters
+      .replace(/\s+/g, ' ')        // Normalize whitespace
+      .trim()
+      .substring(0, 150);          // Compare first 150 chars for performance
+  }
+
+  // Helper function to check if question is unique
+  function isUniqueQuestion(questionText: string): boolean {
+    const normalized = normalizeQuestion(questionText);
+
+    // Check against existing database questions
+    if (existingQuestionSet.has(normalized)) {
+      return false;
+    }
+
+    // Check against questions generated in this batch
+    if (batchQuestionSet.has(normalized)) {
+      return false;
+    }
+
+    return true;
+  }
+
+  console.log(`Found ${existingQuestions.length} existing questions for deduplication`);
 
   // 1. Flatten Topics & Concepts to create a detailed curriculum
   // Format: { topicName: string, conceptName: string }
@@ -224,45 +331,129 @@ async function generateQuestionsWithAI(
   // Helper to process a single question generation
   const generateSingleQuestion = async (target: { topicName: string, conceptName: string }): Promise<GeneratedQuestion | null> => {
     try {
+      // Dynamic prompt adjustments based on certification difficulty
+      const isEntryLevel = difficulty === "easy";
+      const isExpertLevel = difficulty === "expert" || difficulty === "hard";
+
+      const complexitySettings = {
+        easy: {
+          objective: `Generate VERY BASIC BEGINNER-FRIENDLY questions for ${certificationName} (entry-level/fundamentals certification). 
+          
+CRITICAL RULES FOR EASY DIFFICULTY:
+- Questions should test BASIC DEFINITIONS and CORE CONCEPTS ONLY
+- NO complex scenarios, NO multi-step problems, NO troubleshooting
+- Questions should be answerable by someone who just started learning (1-2 weeks of study)
+- Focus on "What is X?", "Which service does Y?", "What is the purpose of Z?" type questions
+- DO NOT include advanced features, edge cases, or architecture decisions
+- Keep everything SIMPLE and INTRODUCTORY`,
+          scenario_complexity: "Very Low (Single concept, direct question)",
+          distractor_quality: `CRITICAL: ALL 4 OPTIONS MUST SEEM CORRECT TO A BEGINNER.
+- Each option should be a real service/feature/concept that exists
+- Distractors should be services that do SIMILAR but NOT EXACTLY what the question asks
+- Use services from the SAME category (e.g., all storage services, all compute services)
+- User should THINK before answering, not immediately spot the wrong ones
+- Example: If asking about object storage, distractors could be EFS, EBS, Glacier - all real storage services`,
+          length_constraint: "Question MUST be 1-2 lines MAX. No scenarios, no complex setups. Just a straightforward question.",
+          include_basic_definition: true,
+          hardness_modifier: "MUCH EASIER than"
+        },
+        medium: {
+          objective: `Prepare the user for ${certificationName} (associate-level certification). Generate questions that test practical application and intermediate knowledge. Include some scenario-based questions.`,
+          scenario_complexity: "Moderate-High (Multi-aspect problem with some constraints)",
+          distractor_quality: `CRITICAL: ALL 4 OPTIONS MUST SEEM LIKE THE RIGHT ANSWER.
+- Every option should be a valid solution for SOME scenario, just not THIS specific scenario
+- Use common misconceptions and frequently confused services
+- Distractors should be what a candidate who studied 50% of the material would pick
+- No obviously wrong options like "Restart the server" or made-up services`,
+          length_constraint: "The scenario should be 3-4 lines. Provide practical context.",
+          include_basic_definition: false,
+          hardness_modifier: "10% HARDER than"
+        },
+        hard: {
+          objective: `Prepare the user for ${certificationName} (professional-level certification). Generate advanced questions that test deep understanding, architecture decisions, and troubleshooting skills.`,
+          scenario_complexity: "High (Multi-step troubleshooting with constraints)",
+          distractor_quality: `CRITICAL: ALL 4 OPTIONS MUST FEEL LIKE 'THE RIGHT ANSWER' TO AN INTERMEDIATE ENGINEER.
+- Use subtle configuration differences that change behavior
+- Include deprecated features that USED to be correct
+- Every option should work in a SLIGHTLY different scenario
+- Distractors should require deep knowledge to eliminate`,
+          length_constraint: "The scenario MUST be 4-5 lines long. Provide rich context and environmental details.",
+          include_basic_definition: false,
+          hardness_modifier: "20% HARDER than"
+        },
+        expert: {
+          objective: `Prepare the user for ${certificationName} (specialty/expert-level certification). Generate questions that are 30% HARDER than the actual exam. Focus on deep internal logic, failing scenarios, edge cases, and architectural trade-offs.`,
+          scenario_complexity: "Extremely High (Multi-step troubleshooting with constraint conflict)",
+          distractor_quality: `CRITICAL: ALL 4 OPTIONS MUST APPEAR CORRECT EVEN TO EXPERIENCED ENGINEERS.
+- All options must be architecturally sound approaches
+- The difference should be in subtle requirements or edge cases mentioned in the scenario
+- Use options that are correct for 95% of cases but fail for THIS specific constraint
+- Expert-level trap: options that work but violate a constraint mentioned in the question
+- NO obvious wrong answers - every option must require careful analysis`,
+          length_constraint: "The scenario MUST be 4-6 lines long. Provide rich context, constraints, and environmental details.",
+          include_basic_definition: false,
+          hardness_modifier: "30% HARDER than"
+        }
+      };
+
+      const settings = complexitySettings[difficulty as keyof typeof complexitySettings] || complexitySettings.medium;
+
       const prompt = JSON.stringify({
         system_instruction: {
           role: "Senior Certification Instructor & Exam Setter",
-          tone: "Strict, Technical, No-Fluff, Detail-Oriented",
-          objective: `Prepare the user for ${certificationName} by generating content that is 30% HARDER than the actual exam. Focus on deep internal logic, failing scenarios, and edge cases. Make distractors EXTREMELY confusing - they should look 99% correct but fail on a technicality.`
+          tone: isEntryLevel ? "Encouraging, Clear, Educational" : "Strict, Technical, No-Fluff, Detail-Oriented",
+          objective: settings.objective
         },
         user_request: {
           target_exam: certificationName,
           target_topic: target.topicName,
           specific_concept_focus: target.conceptName,
           difficulty_level: difficultyLevel,
-          request_type: "COMPLEX_SCENARIO_ONLY"
+          certification_tier: difficulty.toUpperCase(),
+          request_type: isEntryLevel ? "BASIC_DEFINITION_ONLY" : "COMPLEX_SCENARIO_ONLY",
+          strict_rules_for_easy: isEntryLevel ? [
+            "DO NOT use scenarios or real-world situations",
+            "DO NOT test troubleshooting or problem-solving skills",
+            "ONLY test basic knowledge like 'What is X?' or 'Which service provides Y?'",
+            "Question MUST be answerable by a complete beginner",
+            "Keep question to 1-2 sentences MAXIMUM",
+            "Options should include 2 obviously wrong answers"
+          ] : undefined
         },
         generation_rules: {
-          length_constraint: "The scenario MUST be 4-6 lines long. Provide rich context, constraints, and environmental details.",
-          question_style: "NO direct questions. Use 'Given this scenario, what is the optimal solution?' format.",
+          length_constraint: settings.length_constraint,
+          question_style: isEntryLevel
+            ? "SIMPLE DIRECT QUESTIONS ONLY. Examples: 'What is the purpose of...?', 'Which AWS service is used for...?', 'What does X stand for?'. NO scenarios. NO 'A company wants to...' type questions. JUST ASK DIRECTLY."
+            : "NO direct questions. Use 'Given this scenario, what is the optimal solution?' format.",
           depth_control: {
-            include_basic_definition: false, // Skip basics, we need advanced
-            include_architecture_diagram_description: true,
-            include_hard_limits_quotas: true,
-            include_confusing_similar_services: true
+            include_basic_definition: settings.include_basic_definition,
+            include_architecture_diagram_description: !isEntryLevel,
+            include_hard_limits_quotas: !isEntryLevel,
+            include_confusing_similar_services: !isEntryLevel // Don't confuse beginners
           },
           question_logic: {
-            scenario_complexity: "Extremely High (Multi-step troubleshooting with constraint conflict)",
-            distractor_quality: "All options must feel like 'The Right Answer' to a junior engineer. Use common misconceptions, deprecated features, or subtle configuration errors. NO obvious wrong answers (like 'Restart the server').",
-            twist_factor: "Mandatory: Include at least one constraint (budget, time, region, legacy compatibility) that rules out the standard 'best practice' answer."
+            scenario_complexity: settings.scenario_complexity,
+            distractor_quality: settings.distractor_quality,
+            twist_factor: isEntryLevel ? "NONE - Keep it straightforward for beginners" : (isExpertLevel ? "Mandatory: Include at least one constraint (budget, time, region, legacy compatibility) that rules out the standard 'best practice' answer." : "Optional: Add subtle complexity if appropriate.")
           }
         },
         output_format: {
           requirement: "Return ONLY a valid JSON object. No markdown formatting, no code blocks, no intro/outro text.",
           response_structure: {
-            concept_breakdown: `In-depth analysis of ${target.conceptName} within ${target.topicName}.`,
-            critical_edge_cases: "List of 3-4 scenarios where this service/concept fails or behaves unexpectedly.",
-            exam_trap_alert: "What specific keywords (or lack thereof) changes the answer?",
+            concept_breakdown: isEntryLevel
+              ? `Simple explanation of ${target.conceptName} - what it is and why it matters.`
+              : `In-depth analysis of ${target.conceptName} within ${target.topicName}.`,
+            critical_edge_cases: isEntryLevel ? "2-3 key points a beginner should remember." : "List of 3-4 scenarios where this service/concept fails or behaves unexpectedly.",
+            exam_trap_alert: isEntryLevel ? "Common misconceptions beginners have about this topic." : "What specific keywords (or lack thereof) changes the answer?",
             practice_question: {
-              scenario: "A 4-6 line complex real-world problem statement involving architecture, failure, or security constraints. (Must be a string)",
+              scenario: isEntryLevel
+                ? "A simple 1-line question asking about a basic concept or definition. Example: 'Which AWS service is used for object storage?' (Must be a string)"
+                : "A 4-6 line complex real-world problem statement involving architecture, failure, or security constraints. (Must be a string)",
               options: ["A", "B", "C", "D"],
               correct_answer: "Option X",
-              justification: "Why X is correct AND why others are wrong (technical reasoning)."
+              justification: isEntryLevel
+                ? "Brief explanation of why the correct answer is right."
+                : "Why X is correct AND why others are wrong (technical reasoning)."
             }
           }
         }
@@ -348,7 +539,10 @@ ${pq.justification}
     }
   };
 
-  // Loop to generate questions
+  // Loop to generate questions with retry for duplicates
+  let retryCount = 0;
+  const maxRetries = 3; // Max retries for the entire batch
+
   for (let i = 0; i < totalQuestions; i += BATCH_SIZE) {
     const batchPromises = [];
     for (let j = 0; j < BATCH_SIZE && i + j < totalQuestions; j++) {
@@ -358,9 +552,17 @@ ${pq.justification}
     }
 
     const results = await Promise.all(batchPromises);
-    results.forEach(q => {
-      if (q) generatedQuestions.push(q);
-    });
+
+    // Filter and add unique questions only
+    for (const q of results) {
+      if (q && isUniqueQuestion(q.question)) {
+        // Add to batch set to prevent duplicates within this generation
+        batchQuestionSet.add(normalizeQuestion(q.question));
+        generatedQuestions.push(q);
+      } else if (q) {
+        console.log(`Duplicate question detected and skipped: "${q.question.substring(0, 50)}..."`);
+      }
+    }
   }
 
   return generatedQuestions;

@@ -4,8 +4,11 @@ import { BookOpen, Target, Zap, BarChart3 } from "lucide-react";
 import Link from "next/link";
 
 export const metadata = {
-  title: "About Us - Certification Practice Platform",
-  description: "Learn about CertPlatform and our mission to help you master IT certifications.",
+  title: {
+    default: "About Us - CertiPrep",
+    template: "%s | CertiPrep"
+  },
+  description: "Learn about CertiPrep and our mission to help you master IT certifications.",
 };
 
 export default function AboutPage() {
@@ -15,7 +18,7 @@ export default function AboutPage() {
       <div className="container py-12 flex-1">
         <div className="max-w-4xl mx-auto space-y-8">
           <div>
-            <h1 className="text-4xl font-bold mb-4">About CertPlatform</h1>
+            <h1 className="text-4xl font-bold mb-4">About CertiPrep</h1>
             <p className="text-muted-foreground text-lg">
               Empowering IT professionals to master certifications through AI-powered practice and adaptive learning.
             </p>

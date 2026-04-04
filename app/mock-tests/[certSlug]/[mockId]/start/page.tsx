@@ -97,13 +97,11 @@ export default async function DefinedMockTestPage({ params }: Props) {
     }
 
     return (
-        <div className="min-h-screen bg-background">
-            <MockTestInterface
-                certification={certification}
-                questions={transformedQuestions}
-                timeLimitMinutes={mockTest.timeLimit || 90}
-                mockTestId={mockTest.id} // Pass this so we can track it specifically against the mockTest schema
-            />
-        </div>
+        <MockTestInterface
+            certification={certification}
+            questions={transformedQuestions}
+            timeLimitMinutes={mockTest.timeLimit || 90}
+            mockTestId={mockTest.id}
+        />
     );
 }

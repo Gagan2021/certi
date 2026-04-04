@@ -1,6 +1,7 @@
 import { Navbar } from "@/components/navbar";
 import { prisma } from "@/lib/prisma";
 import { notFound } from "next/navigation";
+import { MockTest, Attempt } from "@prisma/client"; // Prisma Client types
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -12,6 +13,8 @@ import { ensureEnrollment } from "@/lib/enrollment";
 interface Props {
     params: Promise<{ certSlug: string }>;
 }
+
+export const dynamic = 'force-dynamic';
 
 export default async function CertificationMocksPage({ params }: Props) {
     const { certSlug } = await params;
@@ -41,7 +44,7 @@ export default async function CertificationMocksPage({ params }: Props) {
         where: {
             userId: session.user.id,
             certificationId: certification.id,
-            mockTestId: { in: certification.mockTests.map(m => m.id) }
+            mockTestId: { in: certification.mockTests.map((m: MockTest) => m.id) }
         }
     });
 
@@ -118,10 +121,10 @@ export default async function CertificationMocksPage({ params }: Props) {
                     </Card>
 
                     {/* 2. Defined Mock Tests (If any exist in DB) */}
-                    {certification.mockTests.map((mock, index) => {
+                    {certification.mockTests.map((mock: MockTest, index: number) => {
                         const bestAttempt = userAttempts
-                            .filter(a => a.mockTestId === mock.id)
-                            .sort((a, b) => (b.score || 0) - (a.score || 0))[0];
+                            .filter((a: Attempt) => a.mockTestId === mock.id)
+                            .sort((a: Attempt, b: Attempt) => (b.score || 0) - (a.score || 0))[0];
 
                         return (
                             <Card key={mock.id} className={`flex flex-col border-l-4 hover:shadow-xl transition-all duration-300 relative overflow-hidden group ${bestAttempt?.score && bestAttempt.score >= 90 ? 'border-l-green-500' : 'border-l-primary'}`}>

@@ -31,16 +31,8 @@ export function FeaturesGrid() {
       title: "AI Explanations",
       description: "Get detailed explanations for every question",
     },
-    {
-      icon: Calendar,
-      title: "Study Plan",
-      description: "AI-generated personalized study roadmap",
-    },
-    {
-      icon: Trophy,
-      title: "Leaderboard",
-      description: "Compete daily, weekly, and monthly",
-    },
+
+
     {
       icon: Flame,
       title: "Streaks",

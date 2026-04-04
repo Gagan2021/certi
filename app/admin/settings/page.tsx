@@ -8,7 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/components/ui/use-toast";
-import { Loader2, Save, Bot, Sparkles, FileText, HelpCircle, BookOpen, CheckCircle2 } from "lucide-react";
+import { Loader2, Save, Bot, Sparkles, FileText, HelpCircle, BookOpen, CheckCircle2, BarChart3, Globe, Code2, AlertCircle } from "lucide-react";
+import { RedirectManager } from "./redirect-manager";
+
 
 // Available AI Providers
 const AI_PROVIDERS = [
@@ -274,6 +276,14 @@ export default function SettingsPage() {
         publicRegistration: false,
     });
 
+    // SEO & Analytics Settings State
+    const [seoSettings, setSeoSettings] = useState({
+        googleAnalyticsId: "",
+        adsenseClientId: "",
+        googleSiteVerification: "",
+    });
+    const [savingSeo, setSavingSeo] = useState(false);
+
     // Load settings from API on mount
     useEffect(() => {
         const fetchSettings = async () => {
@@ -287,6 +297,9 @@ export default function SettingsPage() {
                     }
                     if (data.systemSettings) {
                         setSystemSettings(data.systemSettings);
+                    }
+                    if (data.seoSettings) {
+                        setSeoSettings(data.seoSettings);
                     }
                 }
             } catch (error) {
@@ -387,6 +400,34 @@ export default function SettingsPage() {
                 description: "Failed to update setting.",
                 variant: "destructive",
             });
+        }
+    };
+
+    const saveSeoSettings = async () => {
+        setSavingSeo(true);
+        try {
+            const res = await fetch("/api/admin/settings", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ seoSettings }),
+            });
+
+            if (res.ok) {
+                toast({
+                    title: "SEO Settings Saved",
+                    description: "Google Analytics, AdSense, and verification settings have been updated. Note: Environment variables need to be set in your .env file for these to take effect.",
+                });
+            } else {
+                throw new Error("Failed to save");
+            }
+        } catch (error) {
+            toast({
+                title: "Error",
+                description: "Failed to save SEO settings. Please try again.",
+                variant: "destructive",
+            });
+        } finally {
+            setSavingSeo(false);
         }
     };
 
@@ -570,7 +611,116 @@ export default function SettingsPage() {
                             </div>
                         </CardContent>
                     </Card>
+
+                    {/* SEO & Analytics Settings */}
+                    <Card className="border-green-500/20">
+                        <CardHeader>
+                            <div className="flex items-center gap-2">
+                                <BarChart3 className="h-5 w-5 text-green-500" />
+                                <CardTitle>SEO & Analytics Settings</CardTitle>
+                            </div>
+                            <CardDescription>
+                                Configure Google Analytics, AdSense, and site verification codes.
+                                These values should also be set as environment variables in your <code className="text-xs bg-muted px-1 py-0.5 rounded">.env</code> file.
+                            </CardDescription>
+                        </CardHeader>
+                        <CardContent className="space-y-6">
+                            {/* Google Analytics */}
+                            <div className="p-4 border rounded-lg space-y-3">
+                                <div className="flex items-center gap-2">
+                                    <BarChart3 className="h-4 w-4 text-orange-500" />
+                                    <Label className="font-medium">Google Analytics</Label>
+                                </div>
+                                <div className="space-y-2">
+                                    <Label htmlFor="ga-id" className="text-sm text-muted-foreground">Measurement ID (GA4)</Label>
+                                    <Input
+                                        id="ga-id"
+                                        placeholder="G-XXXXXXXXXX"
+                                        value={seoSettings.googleAnalyticsId}
+                                        onChange={(e) => setSeoSettings(prev => ({ ...prev, googleAnalyticsId: e.target.value }))}
+                                    />
+                                    <p className="text-xs text-muted-foreground">
+                                        Env variable: <code className="bg-muted px-1 rounded">NEXT_PUBLIC_GA_MEASUREMENT_ID</code>
+                                    </p>
+                                </div>
+                            </div>
+
+                            {/* Google AdSense */}
+                            <div className="p-4 border rounded-lg space-y-3">
+                                <div className="flex items-center gap-2">
+                                    <Code2 className="h-4 w-4 text-blue-500" />
+                                    <Label className="font-medium">Google AdSense</Label>
+                                </div>
+                                <div className="space-y-2">
+                                    <Label htmlFor="adsense-id" className="text-sm text-muted-foreground">AdSense Client ID</Label>
+                                    <Input
+                                        id="adsense-id"
+                                        placeholder="ca-pub-XXXXXXXXXXXXXXXX"
+                                        value={seoSettings.adsenseClientId}
+                                        onChange={(e) => setSeoSettings(prev => ({ ...prev, adsenseClientId: e.target.value }))}
+                                    />
+                                    <p className="text-xs text-muted-foreground">
+                                        Env variable: <code className="bg-muted px-1 rounded">NEXT_PUBLIC_ADSENSE_CLIENT_ID</code>
+                                    </p>
+                                </div>
+                                <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-md">
+                                    <div className="flex items-start gap-2">
+                                        <AlertCircle className="h-4 w-4 text-amber-500 mt-0.5" />
+                                        <div className="text-xs text-amber-600 dark:text-amber-400">
+                                            <strong>AdSense Verification:</strong> After adding your Client ID, Google will automatically verify your site ownership when the script loads. Make sure to also add your site in the AdSense dashboard.
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Google Site Verification */}
+                            <div className="p-4 border rounded-lg space-y-3">
+                                <div className="flex items-center gap-2">
+                                    <Globe className="h-4 w-4 text-green-500" />
+                                    <Label className="font-medium">Google Search Console</Label>
+                                </div>
+                                <div className="space-y-2">
+                                    <Label htmlFor="site-verification" className="text-sm text-muted-foreground">Site Verification Code</Label>
+                                    <Input
+                                        id="site-verification"
+                                        placeholder="Enter verification code from Google Search Console"
+                                        value={seoSettings.googleSiteVerification}
+                                        onChange={(e) => setSeoSettings(prev => ({ ...prev, googleSiteVerification: e.target.value }))}
+                                    />
+                                    <p className="text-xs text-muted-foreground">
+                                        Env variable: <code className="bg-muted px-1 rounded">NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION</code>
+                                    </p>
+                                </div>
+                            </div>
+
+                            <Button onClick={saveSeoSettings} disabled={savingSeo} className="w-full">
+                                {savingSeo ? (
+                                    <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Saving...</>
+                                ) : (
+                                    <><Save className="mr-2 h-4 w-4" /> Save SEO Settings</>
+                                )}
+                            </Button>
+
+                            {/* Environment Variables Reference */}
+                            <div className="p-4 bg-muted/50 rounded-lg">
+                                <h4 className="font-medium mb-2 text-sm">Environment Variables (.env)</h4>
+                                <pre className="text-xs text-muted-foreground overflow-x-auto">
+                                    {`# Google Analytics
+NEXT_PUBLIC_GA_MEASUREMENT_ID=G-XXXXXXXXXX
+
+# Google AdSense
+NEXT_PUBLIC_ADSENSE_CLIENT_ID=ca-pub-XXXXXXXXXXXXXXXX
+
+# Google Site Verification
+NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION=your-verification-code`}
+                                </pre>
+                            </div>
+                        </CardContent>
+                    </Card>
+
+                    <RedirectManager />
                 </div>
+
             </div>
         </div>
     );

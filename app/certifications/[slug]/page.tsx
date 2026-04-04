@@ -70,8 +70,35 @@ export default async function CertificationPage({ params }: Props) {
     notFound();
   }
 
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Course",
+    "name": certification.name,
+    "description": certification.description || `Comprehensive course for ${certification.name} certification.`,
+    "provider": {
+      "@type": "Organization",
+      "name": certification.provider || "CertiPrep",
+      "sameAs": "https://certiprep.space"
+    },
+    "hasCourseInstance": {
+      "@type": "CourseInstance",
+      "courseMode": "online",
+      "courseWorkload": "Self-paced"
+    },
+    "offers": {
+      "@type": "Offer",
+      "category": "Free",
+      "priceCurrency": "USD",
+      "price": "0"
+    }
+  };
+
   return (
     <div className="min-h-screen">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      />
       <Navbar />
       <div className="container py-12">
         <div className="space-y-8">

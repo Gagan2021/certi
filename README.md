@@ -84,7 +84,7 @@ The platform includes the following Docker services:
 
 - **PostgreSQL**: Database server (port 5432)
 - **pgAdmin**: Database management UI (port 5050)
-  - Email: admin@certplatform.com
+  - Email: admin@certiprep.space
   - Password: admin123
 - **Redis**: Caching (port 6379)
 

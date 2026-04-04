@@ -103,7 +103,7 @@ export default async function CertificatesPage() {
                                         <div className="flex items-center justify-between mb-4">
                                             <div>
                                                 <h4 className="font-semibold text-lg">{cert.name}</h4>
-                                                <p className="text-sm text-muted-foreground">{cert.provider || "CertPlatform"}</p>
+                                                <p className="text-sm text-muted-foreground">{cert.provider || "CertiPrep"}</p>
                                             </div>
                                             {isCompleted ? (
                                                 <Badge className="bg-green-600 hover:bg-green-700">Verified</Badge>

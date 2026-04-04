@@ -15,6 +15,7 @@ import {
   Zap,
   Wand2,
   CheckCircle2,
+  Upload,
 } from "lucide-react";
 
 const navGroups = [
@@ -31,6 +32,7 @@ const navGroups = [
       { href: "/admin/topics", label: "Topics", icon: FileText },
       { href: "/admin/concepts", label: "Concepts", icon: Tag },
       { href: "/admin/questions", label: "Questions", icon: HelpCircle },
+      { href: "/admin/questions/bulk-import", label: "Bulk Import", icon: Upload },
     ],
   },
   {

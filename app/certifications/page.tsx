@@ -13,9 +13,21 @@ export const metadata: Metadata = {
   },
 };
 
+type CertificationWithRelations = {
+  id: string;
+  slug: string;
+  name: string;
+  description: string | null;
+  provider: string | null;
+  _count: {
+    topics: number;
+  };
+};
+
 async function getCertifications() {
   try {
     return await prisma.certification.findMany({
+      where: { isPublic: true },
       orderBy: { name: "asc" },
       include: {
         topics: {
@@ -48,7 +60,7 @@ export default async function CertificationsPage() {
           </div>
 
           <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {certifications.map((cert) => (
+            {(certifications as CertificationWithRelations[]).map((cert) => (
               <Link key={cert.id} href={`/certifications/${cert.slug}`}>
                 <Card className="h-full hover:shadow-lg transition-shadow">
                   <CardHeader>

@@ -1,0 +1,23 @@
+# CertiPrep Robots.txt
+# https://certiprep.space
+
+User-agent: *
+Allow: /
+Disallow: /admin/
+Disallow: /api/
+Disallow: /dashboard/
+Disallow: /profile/
+
+# Sitemap
+Sitemap: https://certiprep.space/sitemap.xml
+
+# Crawl-delay for respectful crawling
+Crawl-delay: 1
+
+# Google AdSense
+User-agent: Mediapartners-Google
+Allow: /
+
+# Google Ads
+User-agent: AdsBot-Google
+Allow: /

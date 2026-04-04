@@ -111,8 +111,23 @@ export async function POST(req: NextRequest) {
         // Let's standardise to returning 'results' array
         return NextResponse.json({ results: savedResults });
 
-    } catch (error) {
+    } catch (error: any) {
         console.error("Verification error:", error);
-        return NextResponse.json({ error: "Failed to verify" }, { status: 500 });
+
+        // Check for billing/quota errors
+        const errorMessage = error?.message || error?.error?.message || "";
+        if (
+            errorMessage.includes("credit balance") ||
+            errorMessage.includes("quota") ||
+            errorMessage.includes("billing") ||
+            error?.status === 402
+        ) {
+            return NextResponse.json({
+                error: "AI service quota exceeded. Please check your API billing or try again later.",
+                details: "The AI provider's credit balance is too low. Contact admin to add credits."
+            }, { status: 503 });
+        }
+
+        return NextResponse.json({ error: "Failed to verify questions. Please try again." }, { status: 500 });
     }
 }

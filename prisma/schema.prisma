@@ -500,3 +500,14 @@ model Setting {
 
   @@map("settings")
 }
+
+model RedirectRule {
+  id             String   @id @default(cuid())
+  sourcePath     String   @unique
+  destinationUrl String
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@map("redirect_rules")
+}

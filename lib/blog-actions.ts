@@ -368,7 +368,14 @@ async function generateAndSaveBlog(prompt: string, metadata: { certificationId: 
     blogData.content = blogData.content.replace(/```\s*(<details[\s\S]*?<\/details>)\s*```/g, '$1');
   }
 
-  const uniqueSlug = `${metadata.slugBase}-${Date.now()}`; // Ensure uniqueness
+  // Try to use the clean slug base first
+  let uniqueSlug = metadata.slugBase;
+
+  // Check if slug exists
+  const existing = await prisma.blog.findUnique({ where: { slug: uniqueSlug } });
+  if (existing) {
+    uniqueSlug = `${metadata.slugBase}-${Date.now()}`;
+  }
 
   // Fallback category logic to handle schema mismatches
   let fallbackCategory = await prisma.blogCategory.findFirst();

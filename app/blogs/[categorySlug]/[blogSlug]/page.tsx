@@ -1,3 +1,4 @@
+import { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
@@ -15,16 +16,60 @@ import { KnowledgeCheck } from "@/components/knowledge-check";
 import { BlogMobileNav } from "@/components/blog-mobile-nav";
 
 interface BlogPageProps {
-  params: {
+  params: Promise<{
     categorySlug: string;
     blogSlug: string;
+  }>;
+}
+
+export async function generateMetadata({ params }: BlogPageProps): Promise<Metadata> {
+  const { blogSlug } = await params;
+  const blog = await prisma.blog.findUnique({
+    where: {
+      slug: blogSlug,
+    },
+    include: {
+      category: true,
+    },
+  });
+
+  if (!blog) {
+    return {
+      title: "Blog Not Found",
+    };
+  }
+
+  const description = blog.content
+    .slice(0, 160)
+    .replace(/[#*`]/g, "")
+    .trim() + "...";
+
+  return {
+    title: blog.title,
+    description: description,
+    openGraph: {
+      title: blog.title,
+      description: description,
+      type: "article",
+      publishedTime: blog.createdAt.toISOString(),
+      modifiedTime: blog.updatedAt.toISOString(),
+      images: blog.bannerImage ? [{ url: blog.bannerImage }] : [],
+      authors: ["CertiPrep"],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: blog.title,
+      description: description,
+      images: blog.bannerImage ? [blog.bannerImage] : [],
+    },
   };
 }
 
 export default async function BlogPage({ params }: BlogPageProps) {
+  const { blogSlug } = await params;
   const blog = await prisma.blog.findUnique({
     where: {
-      slug: params.blogSlug,
+      slug: blogSlug,
     },
     include: {
       category: true,
@@ -40,8 +85,27 @@ export default async function BlogPage({ params }: BlogPageProps) {
   const wordCount = blog.content.split(/\s+/).length;
   const readTime = Math.ceil(wordCount / 200);
 
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "headline": blog.title,
+    "description": blog.content.slice(0, 160).replace(/[#*`]/g, "").trim() + "...",
+    "image": blog.bannerImage ? [blog.bannerImage] : [],
+    "datePublished": blog.createdAt.toISOString(),
+    "dateModified": blog.updatedAt.toISOString(),
+    "author": [{
+      "@type": "Organization",
+      "name": "CertiPrep",
+      "url": "https://certiprep.space"
+    }]
+  };
+
   return (
     <div className="container py-12 flex-1 pb-24">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      />
       <div className="max-w-4xl mx-auto space-y-6">
         {/* Breadcrumb - Hidden on mobile to save space, shown in sticky bar logic */}
         <nav className="hidden md:block text-sm text-muted-foreground">
@@ -96,23 +160,38 @@ export default async function BlogPage({ params }: BlogPageProps) {
                 // Split content by Knowledge Check details blocks to handle them specifically
                 const parts = blog.content.split(/(<details[\s\S]*?<\/details>)/g);
                 return parts.map((part, index) => {
-                  // Custom rendering for Knowledge Check blocks embedded in details tags
-                  if (part.trim().startsWith("<details") && part.includes("Knowledge Check")) {
-                    const questionMatch = part.match(/<p class="font-semibold mb-2">(.*?)<\/p>/);
-                    const answerMatch = part.match(/Correct Answer: (.*?)<\/p>/);
+                  // Convert ALL <details> tags into the KnowledgeCheck UI for consistency and style
+                  if (part.trim().startsWith("<details")) {
+
+                    // -- Strategy 1: Attempt HTML Extraction (for structured AI output) --
+                    // Extract question - look for font-semibold class or just first <p> tag
+                    const questionMatch = part.match(/<p[^>]*class="[^"]*font-semibold[^"]*"[^>]*>(.*?)<\/p>/s) ||
+                      part.match(/<p[^>]*>(.*?)<\/p>/s);
+
+                    // Extract answer - look for the green text with checkmark
+                    const answerMatch = part.match(/✅\s*Correct Answer:\s*(.*?)(?:<\/p>|$)/s) ||
+                      part.match(/Correct Answer:\s*(.*?)(?:<\/p>|$)/s);
+
+                    // Extract options from ul/li tags
                     const optionsMatch = part.match(/<ul[\s\S]*?<\/ul>/);
 
-                    if (questionMatch && answerMatch && optionsMatch) {
-                      const question = questionMatch[1];
-                      const FullAnswerText = answerMatch[1];
-                      const answer = FullAnswerText.split("-")[0].trim();
-                      const explanation = FullAnswerText.split("-").slice(1).join("-").trim();
+                    if (questionMatch && answerMatch) {
+                      const question = questionMatch[1].replace(/<[^>]+>/g, "").trim();
+                      const fullAnswerText = answerMatch[1].replace(/<[^>]+>/g, "").trim();
 
-                      const options = [];
-                      const optionRegex = /<li>(.*?)<\/li>/g;
-                      let m;
-                      while ((m = optionRegex.exec(optionsMatch[0])) !== null) {
-                        options.push(m[1]);
+                      // Split answer and explanation by dash or just use full text
+                      const dashIndex = fullAnswerText.indexOf(" - ");
+                      const answer = dashIndex > 0 ? fullAnswerText.substring(0, dashIndex).trim() : fullAnswerText;
+                      const explanation = dashIndex > 0 ? fullAnswerText.substring(dashIndex + 3).trim() : "";
+
+                      const options: string[] = [];
+                      if (optionsMatch) {
+                        const optionRegex = /<li[^>]*>(.*?)<\/li>/gs;
+                        let m;
+                        while ((m = optionRegex.exec(optionsMatch[0])) !== null) {
+                          const cleanOption = m[1].replace(/<[^>]+>/g, "").trim();
+                          if (cleanOption) options.push(cleanOption);
+                        }
                       }
 
                       return (
@@ -126,6 +205,122 @@ export default async function BlogPage({ params }: BlogPageProps) {
                         </div>
                       );
                     }
+
+                    // -- Strategy 2: Plain Text Parsing (Fallback for old/legacy blobs) --
+                    const plainContent = part.replace(/<[^>]+>/g, "").trim();
+
+                    // Attempt to extract Summary text specifically
+                    const summaryMatch = part.match(/<summary[^>]*>(.*?)<\/summary>/s);
+                    const rawSummary = summaryMatch ? summaryMatch[1].replace(/<[^>]+>/g, "").trim() : "Knowledge Check";
+
+                    // Extract body content (everything after summary)
+                    const bodyContent = part.replace(/<summary[\s\S]*?<\/summary>/, "").replace(/<\/?details[^>]*>/g, "").trim();
+
+                    // Parse the body content line by line to support multiple questions
+                    const lines = bodyContent.split(/\n+/).map(l => l.trim()).filter(l => l);
+
+                    interface ParsedQuestion {
+                      question: string;
+                      options: string[];
+                      answer: string;
+                      explanation: string;
+                    }
+
+                    const parsedQuestions: ParsedQuestion[] = [];
+                    let currentQ: ParsedQuestion | null = null;
+
+                    // Helper to finalize a question before starting a new one
+                    const finalizeQuestion = () => {
+                      if (currentQ) {
+                        if (!currentQ.answer) {
+                          currentQ.answer = "Reveal to see details";
+                          currentQ.explanation = "See options above.";
+                        }
+                        parsedQuestions.push(currentQ);
+                      }
+                    };
+
+                    const bodyStartsWithNumber = /^[1-9]\./.test(lines[0] || "");
+
+                    if (!bodyStartsWithNumber) {
+                      currentQ = {
+                        question: rawSummary,
+                        options: [],
+                        answer: "",
+                        explanation: ""
+                      };
+                    }
+
+                    for (const line of lines) {
+                      const isNewQuestionNumber = /^[0-9]+\.\s/.test(line);
+                      const isOption = /^[a-eA-E][\)\.]\s/.test(line) || /^-\s/.test(line);
+                      const isAnswer = /^Correct Answer:/i.test(line) || /^Answer:/i.test(line);
+
+                      if (isNewQuestionNumber) {
+                        finalizeQuestion();
+                        currentQ = {
+                          question: line,
+                          options: [],
+                          answer: "",
+                          explanation: ""
+                        };
+                      } else if (isOption) {
+                        if (!currentQ) {
+                          currentQ = { question: rawSummary, options: [], answer: "", explanation: "" };
+                        }
+                        currentQ.options.push(line);
+                      } else if (isAnswer) {
+                        if (currentQ) {
+                          currentQ.answer = line.replace(/^Correct Answer:|Answer:/i, "").trim();
+                          currentQ.explanation = currentQ.answer;
+                        }
+                      } else {
+                        if (currentQ && currentQ.options.length === 0) {
+                          currentQ.question += " " + line;
+                        } else {
+                          if (line.length > 10 && line.endsWith("?")) {
+                            finalizeQuestion();
+                            currentQ = {
+                              question: line,
+                              options: [],
+                              answer: "",
+                              explanation: ""
+                            };
+                          }
+                        }
+                      }
+                    }
+                    finalizeQuestion();
+
+                    if (parsedQuestions.length > 0) {
+                      return (
+                        <div key={index} className="space-y-6 my-8">
+                          {parsedQuestions.map((q, idx) => (
+                            <KnowledgeCheck
+                              key={idx}
+                              question={q.question}
+                              options={q.options}
+                              answer={q.answer}
+                              explanation={q.explanation}
+                            />
+                          ))}
+                        </div>
+                      );
+                    }
+
+                    // -- Strategy 3: Just a simple Detail/Reveal (The "catch-all") --
+                    const cleanBody = bodyContent.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+
+                    return (
+                      <div key={index} className="my-8">
+                        <KnowledgeCheck
+                          question={rawSummary}
+                          options={[]}
+                          answer={"Detailed Answer Below"}
+                          explanation={cleanBody}
+                        />
+                      </div>
+                    );
                   }
 
                   // Standard Markdown Rendering
@@ -137,10 +332,6 @@ export default async function BlogPage({ params }: BlogPageProps) {
                       components={{
                         code({ className, children, ...props }: any) {
                           const match = /language-(\w+)/.exec(className || "");
-                          // If it's a mermaid block, let the pre tag handle it (via children) or handled later. 
-                          // Actually, ReactMarkdown passes the code content as children to 'code', and 'code' is inside 'pre'.
-                          // But we want to intercept the block.
-                          if (className === "language-mermaid") return null;
 
                           // Inline code (no language specified)
                           if (!match) {
@@ -149,6 +340,11 @@ export default async function BlogPage({ params }: BlogPageProps) {
                                 {children}
                               </code>
                             );
+                          }
+
+                          // If it is mermaid, return standard code block so PRE can intercept it
+                          if (match[1] === "mermaid") {
+                            return <code className={className} {...props}>{children}</code>;
                           }
 
                           // Code block with syntax highlighting
@@ -167,11 +363,14 @@ export default async function BlogPage({ params }: BlogPageProps) {
                         },
                         pre: (props: any) => {
                           const { children } = props;
-                          // Check if it's a mermaid block
-                          if (children && children.props && children.props.className === "language-mermaid") {
-                            return <Mermaid chart={children.props.children} />;
+                          // Robust check for Mermaid
+                          if (children && children.props && (
+                            children.props.className?.includes("language-mermaid") ||
+                            children.props.className === "mermaid"
+                          )) {
+                            return <Mermaid chart={String(children.props.children).replace(/\n$/, '')} />;
                           }
-                          // Just render children (which will be the SyntaxHighlighter from code component, OR raw text if something weird happens)
+
                           return <div className="not-prose">{children}</div>;
                         },
                         h2: ({ children }) => <h2 className="text-2xl font-bold mt-8 mb-4 border-b pb-2">{children}</h2>,

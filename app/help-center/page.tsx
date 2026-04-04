@@ -25,9 +25,9 @@ const faqCategories = [
           "Click on 'Get Started' or 'Sign In' in the top right corner. You can sign up using your email or Google account. Fill in your details and you'll be ready to start practicing!",
       },
       {
-        question: "Is CertPlatform free?",
+        question: "Is CertiPrep free?",
         answer:
-          "CertPlatform offers both free and premium content. You can access many practice questions and features for free. Some advanced features and certifications may require a subscription.",
+          "CertiPrep offers both free and premium content. You can access many practice questions and features for free. Some advanced features and certifications may require a subscription.",
       },
       {
         question: "Which certifications are available?",
@@ -35,9 +35,9 @@ const faqCategories = [
           "We offer practice materials for major IT certifications including AWS, Azure, Google Cloud, Kubernetes, Linux, and many more. Check our Certifications page for the complete list.",
       },
       {
-        question: "Can I use CertPlatform on mobile?",
+        question: "Can I use CertiPrep on mobile?",
         answer:
-          "Yes! CertPlatform is fully responsive and works on mobile devices. We're also developing native mobile apps for iOS and Android (coming soon).",
+          "Yes! CertiPrep is fully responsive and works on mobile devices. We're also developing native mobile apps for iOS and Android (coming soon).",
       },
     ],
   },
@@ -141,7 +141,7 @@ const faqCategories = [
       {
         question: "What browsers are supported?",
         answer:
-          "CertPlatform works best on modern browsers: Chrome, Firefox, Safari, and Edge. We recommend keeping your browser updated for the best experience.",
+          "CertiPrep works best on modern browsers: Chrome, Firefox, Safari, and Edge. We recommend keeping your browser updated for the best experience.",
       },
       {
         question: "I'm experiencing technical issues. What should I do?",
@@ -190,7 +190,7 @@ export default function HelpCenterPage() {
           <div className="text-center space-y-4">
             <h1 className="text-4xl font-bold">Help Center</h1>
             <p className="text-lg text-muted-foreground">
-              Find answers to common questions about CertPlatform
+              Find answers to common questions about CertiPrep
             </p>
           </div>
 

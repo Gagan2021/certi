@@ -63,7 +63,51 @@ export async function generateQuestions(formData: FormData) {
     const topicNames = topics.map((t) => t.name).join(", ");
     const conceptNames = concepts.map((c) => c.name).join(", ");
 
+    // Detect certification level from name for appropriate question style
+    const certName = certification.name.toLowerCase();
+    let certLevel = "intermediate";
+    let levelGuidance = "";
+
+    if (
+      certName.includes("fundamentals") ||
+      certName.includes("foundation") ||
+      certName.includes("essentials") ||
+      certName.includes("cloud practitioner") ||
+      certName.includes("az-900")
+    ) {
+      certLevel = "entry-level";
+      levelGuidance = `This is an ENTRY-LEVEL certification. Questions should:
+      - Focus on foundational concepts and definitions
+      - Be clear and straightforward
+      - Test basic understanding, not deep expertise
+      - Include 1-2 plausible distractors and 1-2 clearly wrong options`;
+    } else if (
+      certName.includes("professional") ||
+      certName.includes("specialty") ||
+      certName.includes("expert") ||
+      certName.includes("architect") ||
+      certName.includes("cka") ||
+      certName.includes("cks")
+    ) {
+      certLevel = "expert-level";
+      levelGuidance = `This is a PROFESSIONAL/EXPERT certification. Questions should:
+      - Be scenario-based with complex, real-world situations
+      - Include multi-step troubleshooting scenarios
+      - Have all plausible options that require deep knowledge to differentiate
+      - Include constraints (budget, time, region) that affect the answer
+      - Be 20-30% harder than actual exam to prepare users well`;
+    } else {
+      levelGuidance = `This is an ASSOCIATE-LEVEL certification. Questions should:
+      - Mix foundational knowledge with practical application
+      - Include some scenario-based questions
+      - Have all plausible options using common misconceptions as distractors
+      - Test real-world knowledge and best practices`;
+    }
+
     const prompt = `Generate ${count} multiple choice questions for the ${certification.name} certification.
+    
+    CERTIFICATION LEVEL: ${certLevel.toUpperCase()}
+    ${levelGuidance}
     
     Scope:
     - Topics: ${topicNames}
@@ -74,6 +118,7 @@ export async function generateQuestions(formData: FormData) {
     
     Task:
     Create diverse questions covering the selected topics/concepts. Distribute questions across topics if multiple are selected.
+    IMPORTANT: Questions must match the certification level - don't make entry-level questions too hard or expert-level questions too easy.
 
     Return a JSON array with this exact structure:
     [
@@ -94,8 +139,8 @@ export async function generateQuestions(formData: FormData) {
     Ensure:
     - Exactly 4 options per question
     - Only one correct answer per question
-    - Questions are relevant and practical
-    - Options are plausible distractors
+    - Questions are relevant and practical for the ${certLevel} exam
+    - Options are plausible distractors appropriate for the certification level
     - Return ONLY valid JSON, no markdown formatting`;
 
     // Get AI Config
