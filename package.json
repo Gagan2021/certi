@@ -12,7 +12,12 @@
     "db:migrate": "prisma migrate dev",
     "db:studio": "prisma studio",
     "docker:up": "docker-compose up -d",
-    "docker:down": "docker-compose down"
+    "docker:down": "docker-compose down",
+    "clean:blog-slugs": "node scripts/clean-blog-slugs.mjs",
+    "clean:all-slugs": "node scripts/clean-all-slugs.mjs",
+    "fix:blog-slugs": "node scripts/fix-blog-slugs-final.mjs",
+    "create:admin": "npx tsx scripts/create-admin.ts",
+    "fix:oauth": "npx tsx scripts/fix-oauth-issue.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.71.2",
@@ -34,6 +39,12 @@
     "@radix-ui/react-slot": "^1.1.0",
     "@radix-ui/react-tabs": "^1.1.0",
     "@radix-ui/react-toast": "^1.2.1",
+    "@sentry/nextjs": "^10.48.0",
+    "@tiptap/extension-code-block-lowlight": "^3.22.3",
+    "@tiptap/extension-image": "^3.22.3",
+    "@tiptap/extension-link": "^3.22.3",
+    "@tiptap/react": "^3.22.3",
+    "@tiptap/starter-kit": "^3.22.3",
     "@types/bcryptjs": "^2.4.6",
     "@upstash/ratelimit": "^2.0.7",
     "@upstash/redis": "^1.36.0",
@@ -41,6 +52,8 @@
     "bcryptjs": "^3.0.3",
     "class-variance-authority": "^0.7.0",
     "clsx": "^2.1.1",
+    "dompurify": "^3.3.3",
+    "isomorphic-dompurify": "^2.36.0",
     "lucide-react": "^0.427.0",
     "mermaid": "^11.12.2",
     "nanoid": "^5.1.6",
@@ -55,6 +68,7 @@
     "react-syntax-highlighter": "^16.1.0",
     "rehype-raw": "^7.0.0",
     "remark-gfm": "^4.0.1",
+    "sonner": "^2.0.7",
     "tailwind-merge": "^2.5.2",
     "tailwindcss-animate": "^1.0.7",
     "zod": "^3.23.8"
@@ -71,6 +85,7 @@
     "postcss": "^8.4.39",
     "prisma": "^5.19.0",
     "tailwindcss": "^3.4.6",
+    "tsx": "^4.21.0",
     "typescript": "^5.5.3"
   }
 }

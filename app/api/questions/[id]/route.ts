@@ -5,11 +5,12 @@ import { prisma } from "@/lib/prisma";
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { id } = await params;
     const question = await prisma.question.findUnique({
-      where: { id: params.id },
+      where: { id },
       include: {
         options: {
           orderBy: { order: "asc" },
@@ -46,9 +47,10 @@ export async function GET(
 
 export async function PUT(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { id } = await params;
     // Check authentication and admin role
     const session = await getServerSession(authOptions);
     if (!session?.user?.id) {
@@ -101,16 +103,16 @@ export async function PUT(
     const updatedQuestion = await prisma.$transaction(async (tx) => {
       // Delete existing options and concepts
       await tx.questionOption.deleteMany({
-        where: { questionId: params.id },
+        where: { questionId: id },
       });
 
       await tx.questionConcept.deleteMany({
-        where: { questionId: params.id },
+        where: { questionId: id },
       });
 
       // Update question
       const updatedQ = await tx.question.update({
-        where: { id: params.id },
+        where: { id },
         data: {
           question: question,
           topicId,
@@ -156,9 +158,10 @@ export async function PUT(
 
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { id } = await params;
     // Check authentication and admin role
     const session = await getServerSession(authOptions);
     if (!session?.user?.id) {
@@ -182,7 +185,7 @@ export async function DELETE(
 
     // Check if question exists
     const existingQuestion = await prisma.question.findUnique({
-      where: { id: params.id },
+      where: { id },
     });
 
     if (!existingQuestion) {
@@ -194,7 +197,7 @@ export async function DELETE(
 
     // Delete question (cascade will handle options and concepts)
     await prisma.question.delete({
-      where: { id: params.id },
+      where: { id },
     });
 
     return NextResponse.json({ message: "Question deleted successfully" });

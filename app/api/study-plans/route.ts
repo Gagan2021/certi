@@ -206,10 +206,10 @@ function generateStudyPlan({
   
   // Normalize allocations to fit total hours (reserve 20% for mock tests)
   const studyHours = totalHours * 0.8;
-  const totalAllocated = topicAllocations.reduce((sum, t) => sum + t.allocatedHours, 0);
+  const totalAllocated = topicAllocations.reduce((sum: number, t: any) => sum + t.allocatedHours, 0);
   const scaleFactor = studyHours / totalAllocated;
   
-  topicAllocations.forEach(topic => {
+  topicAllocations.forEach((topic: any) => {
     topic.allocatedHours = Math.round(topic.allocatedHours * scaleFactor * 10) / 10;
   });
   

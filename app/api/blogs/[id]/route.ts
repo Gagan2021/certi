@@ -1,28 +1,28 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { requireAdminAPI } from "@/lib/admin-auth";
 import { z } from "zod";
 
 const blogUpdateSchema = z.object({
   title: z.string().min(1, "Title is required").optional(),
   slug: z.string().min(1, "Slug is required").optional(),
-  description: z.string().optional(),
+  description: z.string().optional().nullable(),
   content: z.string().min(1, "Content is required").optional(),
-  bannerImage: z.string().optional(),
-  categoryId: z.string().min(1, "Category ID is required").optional(),
+  bannerImage: z.string().optional().nullable(),
+  certificationId: z.string().min(1, "Certification is required").optional(),
   status: z.enum(["draft", "published"]).optional(),
 });
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { id } = await params;
     const blog = await prisma.blog.findUnique({
-      where: { id: params.id },
+      where: { id },
       include: {
-        category: true,
+        certification: true,
       },
     });
 
@@ -45,28 +45,14 @@ export async function GET(
 
 export async function PUT(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { id } = await params;
     // Check authentication and admin role
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.id) {
-      return NextResponse.json(
-        { error: "Unauthorized" },
-        { status: 401 }
-      );
-    }
-
-    // Check if user is admin
-    const adminUser = await prisma.adminUser.findUnique({
-      where: { email: session.user.email || "" },
-    });
-
-    if (!adminUser || adminUser.role !== "ADMIN") {
-      return NextResponse.json(
-        { error: "Admin access required" },
-        { status: 403 }
-      );
+    const authResult = await requireAdminAPI();
+    if ('error' in authResult) {
+      return NextResponse.json(authResult.error, { status: authResult.status });
     }
 
     const body = await request.json();
@@ -74,7 +60,7 @@ export async function PUT(
 
     // Check if blog exists
     const existingBlog = await prisma.blog.findUnique({
-      where: { id: params.id },
+      where: { id },
     });
 
     if (!existingBlog) {
@@ -99,25 +85,34 @@ export async function PUT(
     }
 
     // Check if category exists (if updating category)
-    if (validatedData.categoryId) {
-      const category = await prisma.blogCategory.findUnique({
-        where: { id: validatedData.categoryId },
+    if (validatedData.certificationId) {
+      const certification = await prisma.certification.findUnique({
+        where: { id: validatedData.certificationId },
       });
 
-      if (!category) {
+      if (!certification) {
         return NextResponse.json(
-          { error: "Category not found" },
+          { error: "Certification not found" },
           { status: 404 }
         );
       }
     }
 
     // Update blog
+    const updateData: any = {};
+    if (validatedData.title !== undefined) updateData.title = validatedData.title;
+    if (validatedData.slug !== undefined) updateData.slug = validatedData.slug;
+    if (validatedData.description !== undefined) updateData.description = validatedData.description;
+    if (validatedData.content !== undefined) updateData.content = validatedData.content;
+    if (validatedData.bannerImage !== undefined) updateData.bannerImage = validatedData.bannerImage;
+    if (validatedData.certificationId !== undefined) updateData.certificationId = validatedData.certificationId;
+    if (validatedData.status !== undefined) updateData.status = validatedData.status;
+
     const blog = await prisma.blog.update({
-      where: { id: params.id },
-      data: validatedData,
+      where: { id },
+      data: updateData,
       include: {
-        category: true,
+        certification: true,
       },
     });
 
@@ -141,33 +136,19 @@ export async function PUT(
 
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { id } = await params;
     // Check authentication and admin role
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.id) {
-      return NextResponse.json(
-        { error: "Unauthorized" },
-        { status: 401 }
-      );
-    }
-
-    // Check if user is admin
-    const adminUser = await prisma.adminUser.findUnique({
-      where: { email: session.user.email || "" },
-    });
-
-    if (!adminUser || adminUser.role !== "ADMIN") {
-      return NextResponse.json(
-        { error: "Admin access required" },
-        { status: 403 }
-      );
+    const authResult = await requireAdminAPI();
+    if ('error' in authResult) {
+      return NextResponse.json(authResult.error, { status: authResult.status });
     }
 
     // Check if blog exists
     const existingBlog = await prisma.blog.findUnique({
-      where: { id: params.id },
+      where: { id },
     });
 
     if (!existingBlog) {
@@ -179,7 +160,7 @@ export async function DELETE(
 
     // Delete blog
     await prisma.blog.delete({
-      where: { id: params.id },
+      where: { id },
     });
 
     return NextResponse.json({ message: "Blog deleted successfully" });

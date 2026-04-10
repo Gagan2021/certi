@@ -1,22 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { requireAdminAPI } from "@/lib/admin-auth";
 
 export async function POST(
     req: NextRequest,
-    { params }: { params: { mockTestId: string } }
+    { params }: { params: Promise<{ mockTestId: string }> }
 ) {
     try {
-        const session = await getServerSession(authOptions);
-        if (!session?.user?.email) {
-            return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        const { mockTestId } = await params;
+        const authResult = await requireAdminAPI();
+        if ('error' in authResult) {
+            return NextResponse.json(authResult.error, { status: authResult.status });
         }
 
         const { questionId, action } = await req.json(); // action: "remove" | "add" (add might be future use)
 
         const mockTest = await prisma.mockTest.findUnique({
-            where: { id: params.mockTestId },
+            where: { id: mockTestId },
         });
 
         if (!mockTest) {
@@ -28,7 +28,7 @@ export async function POST(
             const updatedQuestionIds = mockTest.questionIds.filter(id => id !== questionId);
 
             await prisma.mockTest.update({
-                where: { id: params.mockTestId },
+                where: { id: mockTestId },
                 data: {
                     questionIds: updatedQuestionIds,
                     totalQuestions: updatedQuestionIds.length

@@ -211,6 +211,7 @@ model User {
   leaderboardEntries Leaderboard[]
   studyPlans         StudyPlan[]
   analytics          UserAnalytics?
+  courseProgress     CourseProgress[]
 
   @@index([email])
   @@index([username])
@@ -510,4 +511,28 @@ model RedirectRule {
   updatedAt      DateTime @updatedAt
 
   @@map("redirect_rules")
+}
+
+// Course Progress Tracking
+model CourseProgress {
+  id              String   @id @default(cuid())
+  userId          String
+  certificationId String
+  topicId         String?
+  conceptId       String?
+  blogId          String?
+  isCompleted     Boolean  @default(false)
+  completedAt     DateTime?
+  lastAccessedAt  DateTime @default(now())
+  timeSpent       Int      @default(0) // in seconds
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, certificationId, topicId, conceptId])
+  @@index([userId])
+  @@index([certificationId])
+  @@index([userId, certificationId])
+  @@map("course_progress")
 }

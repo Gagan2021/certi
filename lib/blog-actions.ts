@@ -164,8 +164,9 @@ export async function generateBlogsWithAI(
       });
 
       if (existingBlog) {
-        // Append timestamp to make unique
-        blog.slug = `${blog.slug}-${Date.now()}`;
+        // Append short random suffix to make unique (AdSense-friendly)
+        const randomSuffix = Math.random().toString(36).substring(2, 8);
+        blog.slug = `${blog.slug}-${randomSuffix}`;
       }
 
       try {
@@ -258,7 +259,7 @@ export async function generateCurriculumBlogs(formData: FormData) {
       await generateAndSaveBlog(topicOverviewPrompt, {
         certificationId,
         topicId: topic.id,
-        slugBase: `${certification.slug}-${topic.slug}-overview`,
+        slugBase: `${topic.slug}-overview`,
       });
       generatedCount++;
 
@@ -278,7 +279,7 @@ export async function generateCurriculumBlogs(formData: FormData) {
           certificationId,
           topicId: topic.id,
           conceptId: concept.id,
-          slugBase: `${certification.slug}-${topic.slug}-${concept.slug}`,
+          slugBase: `${topic.slug}-${concept.slug}`,
         });
         generatedCount++;
       }
@@ -305,6 +306,12 @@ async function generateAndSaveBlog(prompt: string, metadata: { certificationId: 
      
      Content Requirements:
      1. **Interactive & Visual**: 
+        - **Code Blocks**: ALWAYS use proper markdown code blocks with language specification:
+          \`\`\`javascript
+          var gr = new GlideRecord('incident');
+          gr.addQuery('active', true);
+          \`\`\`
+          NEVER put code in plain paragraphs. ALWAYS wrap code in triple backticks with language.
         - **Mermaid Diagrams**: For architectures or flows, use strictly \`\`\`mermaid ... \`\`\` code blocks. Do not mention "Overview" or "Diagram" as text, just show the diagram.
         - **Section Headers**: Use emojis (e.g., 🚀, 💡, 🏗️).
         - **Knowledge Check**: MUST use this EXACT HTML structure for quizzes (DO NOT wrap this in \`\`\`html\`\`\` code blocks, put it directly in the markdown):
@@ -331,7 +338,7 @@ async function generateAndSaveBlog(prompt: string, metadata: { certificationId: 
           - **NO Title Header**: Do NOT put the blog title at the top of the content.
           - Intro: Hook the reader.
           - Core Concepts: Deep dive with analogies ("Think of X as Y...").
-          - Practical Examples: Code blocks or CLI commands.
+          - Practical Examples: ALWAYS use proper markdown code blocks with language (javascript, python, bash, etc.).
           - Visuals: Insert valid Mermaid diagrams where complex logic exists.
           - "Pro Tips" 💡 and "Warnings" ⚠️ callouts.
           - Conclusion & Summary.
@@ -340,8 +347,10 @@ async function generateAndSaveBlog(prompt: string, metadata: { certificationId: 
      - title: String
      - slug: String
      - description: String
-     - content: String (The rich markdown content)
+     - content: String (The rich markdown content with PROPER code blocks)
      - bannerImage: String (Use a relevant placeholder from https://placehold.co/1200x600/png?text=Topic+Name)
+     
+     CRITICAL: ALL code examples MUST be in proper markdown code blocks with language specification. NEVER put code in plain text paragraphs.
      `;
 
   // Get AI Config (reusing 'blog' task config)
@@ -371,10 +380,12 @@ async function generateAndSaveBlog(prompt: string, metadata: { certificationId: 
   // Try to use the clean slug base first
   let uniqueSlug = metadata.slugBase;
 
-  // Check if slug exists
+  // Check if slug exists - if it does, append a short random suffix instead of timestamp
   const existing = await prisma.blog.findUnique({ where: { slug: uniqueSlug } });
   if (existing) {
-    uniqueSlug = `${metadata.slugBase}-${Date.now()}`;
+    // Generate a short 6-character random suffix for uniqueness
+    const randomSuffix = Math.random().toString(36).substring(2, 8);
+    uniqueSlug = `${metadata.slugBase}-${randomSuffix}`;
   }
 
   // Fallback category logic to handle schema mismatches

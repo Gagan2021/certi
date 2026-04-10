@@ -11,6 +11,37 @@ import { Loader2, CheckCircle, XCircle, AlertTriangle, Play, ChevronLeft, Sparkl
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 
+// Type definitions
+interface QuestionOption {
+    id: string;
+    text: string;
+    isCorrect: boolean;
+    order: number;
+    questionId: string;
+    createdAt: Date;
+}
+
+interface Question {
+    id: string;
+    question: string;
+    options: QuestionOption[];
+    verificationStatus?: string | null;
+    verificationNote?: string | null;
+}
+
+interface MockTestMeta {
+    id: string;
+    name: string;
+    isPublished: boolean;
+}
+
+interface VerificationResult {
+    id: string;
+    status: 'correct' | 'incorrect' | 'ambiguous' | 'error';
+    explanation: string;
+    suggestedCorrection: string | null;
+}
+
 export default function VerifyMockTestPage({ params }: { params: Promise<{ mockTestId: string }> }) {
     // ... existing hooks ...
     const { mockTestId } = use(params);

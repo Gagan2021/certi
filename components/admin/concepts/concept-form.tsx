@@ -28,9 +28,10 @@ interface ConceptFormProps {
             name: string;
         };
     }[];
+    preSelectedTopicId?: string;
 }
 
-export function ConceptForm({ topics }: ConceptFormProps) {
+export function ConceptForm({ topics, preSelectedTopicId }: ConceptFormProps) {
     const router = useRouter();
     const [isLoading, setIsLoading] = useState(false);
 
@@ -41,7 +42,7 @@ export function ConceptForm({ topics }: ConceptFormProps) {
             slug: "",
             description: "",
             difficulty: "medium",
-            topicId: "",
+            topicId: preSelectedTopicId || "",
         },
     });
 

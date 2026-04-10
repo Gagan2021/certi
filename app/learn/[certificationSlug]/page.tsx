@@ -4,9 +4,10 @@ import { ArrowRight, BookOpen } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-export default async function CourseIntroPage({ params }: { params: { certificationSlug: string } }) {
+export default async function CourseIntroPage({ params }: { params: Promise<{ certificationSlug: string }> }) {
+    const { certificationSlug } = await params;
     const certification = await prisma.certification.findUnique({
-        where: { slug: params.certificationSlug },
+        where: { slug: certificationSlug },
         include: {
             topics: {
                 orderBy: { order: "asc" },

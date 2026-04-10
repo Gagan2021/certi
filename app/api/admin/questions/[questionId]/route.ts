@@ -1,16 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { requireAdminAPI } from "@/lib/admin-auth";
 
 export async function PUT(
     req: NextRequest,
-    { params }: { params: { questionId: string } }
+    { params }: { params: Promise<{ questionId: string }> }
 ) {
     try {
-        const session = await getServerSession(authOptions);
-        if (!session?.user?.email) {
-            return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        const { questionId } = await params;
+        const authResult = await requireAdminAPI();
+        if ('error' in authResult) {
+            return NextResponse.json(authResult.error, { status: authResult.status });
         }
 
         const { question, options, explanation } = await req.json();
@@ -21,7 +21,7 @@ export async function PUT(
 
         // Update question text
         await prisma.question.update({
-            where: { id: params.questionId },
+            where: { id: questionId },
             data: {
                 question: question,
                 explanation: explanation,
@@ -44,14 +44,14 @@ export async function PUT(
         // Simpler approach: Delete all options for this question and recreate them.
 
         await prisma.questionOption.deleteMany({
-            where: { questionId: params.questionId }
+            where: { questionId }
         });
 
         for (let i = 0; i < options.length; i++) {
             const opt = options[i];
             await prisma.questionOption.create({
                 data: {
-                    questionId: params.questionId,
+                    questionId,
                     text: opt.text,
                     isCorrect: opt.isCorrect,
                     order: i

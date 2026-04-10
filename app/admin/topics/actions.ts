@@ -122,3 +122,41 @@ export async function reorderTopic(id: string, direction: "up" | "down") {
   }
 }
 
+export async function createBulkTopics(
+  certificationId: string,
+  topics: Array<{ name: string; description: string }>
+) {
+  await requireAdmin();
+
+  try {
+    // Get max order for this certification
+    const maxOrder = await prisma.topic.findFirst({
+      where: { certificationId },
+      orderBy: { order: "desc" },
+      select: { order: true },
+    });
+
+    let currentOrder = (maxOrder?.order || 0) + 1;
+
+    // Create all topics in a transaction
+    await prisma.$transaction(
+      topics.map((topic) => {
+        const topicData = {
+          name: topic.name,
+          slug: slugify(topic.name),
+          description: topic.description || null,
+          certificationId,
+          order: currentOrder++,
+        };
+        return prisma.topic.create({ data: topicData });
+      })
+    );
+
+    revalidatePath("/admin/topics");
+    return { success: true };
+  } catch (error) {
+    console.error("Error creating bulk topics:", error);
+    return { success: false, error: "Failed to create topics" };
+  }
+}
+

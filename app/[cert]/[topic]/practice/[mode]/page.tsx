@@ -129,7 +129,7 @@ export default async function PracticePage({ params }: Props) {
     },
     "hasPart": data.questions.map((q) => ({
       "@type": "Question",
-      "name": q.text.slice(0, 150),
+      "name": q.question.slice(0, 150),
       "suggestedAnswer": {
         "@type": "Answer",
         "text": q.options.find((o) => o.isCorrect)?.text || "Correct Answer"

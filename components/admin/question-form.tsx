@@ -201,7 +201,7 @@ export function QuestionForm({ certifications }: QuestionFormProps) {
             </div>
           )}
 
-          {selectedTopic && selectedTopicData?.concepts.length > 0 && (
+          {selectedTopic && selectedTopicData?.concepts && selectedTopicData.concepts.length > 0 && (
             <div className="space-y-2">
               <Label>Concepts (optional)</Label>
               <div className="space-y-2 max-h-32 overflow-y-auto">

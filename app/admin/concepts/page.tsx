@@ -146,7 +146,7 @@ export default async function ConceptsPage({ searchParams }: Props) {
     const topic = await prisma.topic.findUnique({
         where: { id: topicId as string },
         include: {
-            certification: { select: { name: true } }
+            certification: { select: { id: true, name: true } }
         }
     });
 
@@ -164,12 +164,20 @@ export default async function ConceptsPage({ searchParams }: Props) {
                         <p className="text-muted-foreground">{topic?.certification.name}</p>
                     </div>
                 </div>
-                <Button asChild>
-                    <Link href={`/admin/concepts/new?topicId=${topicId}`}>
-                        <Plus className="mr-2 h-4 w-4" />
-                        Add Concept
-                    </Link>
-                </Button>
+                <div className="flex gap-2">
+                    <Button asChild variant="outline">
+                        <Link href={`/admin/concepts/bulk-add?certId=${certId}&topicId=${topicId}`}>
+                            <Plus className="mr-2 h-4 w-4" />
+                            Bulk Add Concepts
+                        </Link>
+                    </Button>
+                    <Button asChild>
+                        <Link href={`/admin/concepts/new?certId=${certId}&topicId=${topicId}`}>
+                            <Plus className="mr-2 h-4 w-4" />
+                            Add Concept
+                        </Link>
+                    </Button>
+                </div>
             </div>
 
             <div className="flex-1 overflow-y-auto min-h-0 pr-2 no-scrollbar">

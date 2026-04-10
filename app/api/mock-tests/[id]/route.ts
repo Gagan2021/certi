@@ -5,11 +5,12 @@ import { authOptions } from "@/lib/auth";
 
 export async function GET(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { id } = await params;
     const mockTest = await prisma.mockTest.findUnique({
-      where: { id: params.id },
+      where: { id },
       include: {
         certification: {
           select: { id: true, name: true },
@@ -74,9 +75,10 @@ export async function GET(
 
 export async function DELETE(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { id } = await params;
     const session = await getServerSession(authOptions);
 
     if (!session?.user?.email) {
@@ -84,7 +86,7 @@ export async function DELETE(
     }
 
     const mockTest = await prisma.mockTest.findUnique({
-      where: { id: params.id },
+      where: { id },
     });
 
     if (!mockTest) {
@@ -95,7 +97,7 @@ export async function DELETE(
     }
 
     await prisma.mockTest.delete({
-      where: { id: params.id },
+      where: { id },
     });
 
     return NextResponse.json({ success: true });

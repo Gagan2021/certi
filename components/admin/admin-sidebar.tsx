@@ -16,6 +16,8 @@ import {
   Wand2,
   CheckCircle2,
   Upload,
+  Eye,
+  Newspaper,
 } from "lucide-react";
 
 const navGroups = [
@@ -31,8 +33,10 @@ const navGroups = [
       { href: "/admin/certifications", label: "Certifications", icon: BookOpen },
       { href: "/admin/topics", label: "Topics", icon: FileText },
       { href: "/admin/concepts", label: "Concepts", icon: Tag },
-      { href: "/admin/questions", label: "Questions", icon: HelpCircle },
+      { href: "/admin/questions", label: "Add Questions", icon: HelpCircle },
+      { href: "/admin/questions/view", label: "View Questions", icon: Eye },
       { href: "/admin/questions/bulk-import", label: "Bulk Import", icon: Upload },
+      { href: "/admin/blogs", label: "Blog Posts", icon: Newspaper },
     ],
   },
   {

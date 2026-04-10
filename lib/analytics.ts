@@ -25,9 +25,9 @@ export async function getAnalytics(userId: string) {
 
     attempts.forEach((attempt) => {
       totalCorrect += attempt.correctCount;
-      totalQuestions += attempt.questionCount;
-      if (attempt.totalTime) {
-        totalTime += attempt.totalTime;
+      totalQuestions += attempt.totalQuestions;
+      if (attempt.timeTaken) {
+        totalTime += attempt.timeTaken;
         timeCount++;
       }
     });
@@ -80,7 +80,7 @@ export async function getAnalytics(userId: string) {
         type: a.type,
         score: a.score,
         correctCount: a.correctCount,
-        questionCount: a.questionCount,
+        questionCount: a.totalQuestions,
         startedAt: a.startedAt,
       })),
     };

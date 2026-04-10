@@ -5,9 +5,10 @@ import { prisma } from "@/lib/prisma";
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { id } = await params;
     const session = await getServerSession(authOptions);
     if (!session?.user?.id) {
       return NextResponse.json(
@@ -17,7 +18,7 @@ export async function GET(
     }
 
     const attempt = await prisma.attempt.findUnique({
-      where: { id: params.id },
+      where: { id },
       include: {
         questionAttempts: {
           include: {
@@ -70,9 +71,10 @@ export async function GET(
 
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { id } = await params;
     const session = await getServerSession(authOptions);
     if (!session?.user?.id) {
       return NextResponse.json(
@@ -95,7 +97,7 @@ export async function DELETE(
 
     // Check if attempt exists
     const existingAttempt = await prisma.attempt.findUnique({
-      where: { id: params.id },
+      where: { id },
     });
 
     if (!existingAttempt) {
@@ -107,7 +109,7 @@ export async function DELETE(
 
     // Delete attempt (cascade will handle question attempts)
     await prisma.attempt.delete({
-      where: { id: params.id },
+      where: { id },
     });
 
     return NextResponse.json({ message: "Attempt deleted successfully" });

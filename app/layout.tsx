@@ -4,6 +4,7 @@ import "./globals.css";
 import { Providers } from "@/components/providers";
 import { LayoutWrapper } from "@/app/layout-wrapper";
 import { Toaster } from "@/components/ui/toaster";
+import { Toaster as SonnerToaster } from "sonner";
 import Script from "next/script";
 import { RedirectCheck } from "@/components/redirect-check";
 
@@ -170,6 +171,7 @@ export default function RootLayout({
         <Providers>
           <LayoutWrapper>{children}</LayoutWrapper>
           <Toaster />
+          <SonnerToaster position="top-right" richColors />
         </Providers>
       </body>
     </html>

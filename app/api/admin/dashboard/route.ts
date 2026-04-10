@@ -1,29 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { requireAdminAPI } from "@/lib/admin-auth";
 
 export async function GET(request: NextRequest) {
   try {
     // Check authentication and admin role
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.id) {
-      return NextResponse.json(
-        { error: "Unauthorized" },
-        { status: 401 }
-      );
-    }
-
-    // Check if user is admin
-    const adminUser = await prisma.adminUser.findUnique({
-      where: { email: session.user.email || "" },
-    });
-
-    if (!adminUser || adminUser.role !== "ADMIN") {
-      return NextResponse.json(
-        { error: "Admin access required" },
-        { status: 403 }
-      );
+    const authResult = await requireAdminAPI();
+    if ('error' in authResult) {
+      return NextResponse.json(authResult.error, { status: authResult.status });
     }
 
     // Get comprehensive admin dashboard statistics

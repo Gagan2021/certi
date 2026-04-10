@@ -286,7 +286,7 @@ export async function POST(request: NextRequest) {
         for (let i = 0; i < rows.length; i++) {
             const rowNum = i + 2; // +2 because row 1 is header, and we're 1-indexed
             const row = rows[i];
-            const rowObj = rowToObject(headers, row) as ParsedRow;
+            const rowObj = rowToObject(headers, row) as unknown as ParsedRow;
 
             try {
                 // Validate row data

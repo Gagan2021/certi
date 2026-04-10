@@ -1,16 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { requireAdminAPI } from "@/lib/admin-auth";
 import { z } from "zod";
 
 const blogSchema = z.object({
   title: z.string().min(1, "Title is required"),
   slug: z.string().min(1, "Slug is required"),
-  description: z.string().optional(),
+  description: z.string().optional().nullable(),
   content: z.string().min(1, "Content is required"),
-  bannerImage: z.string().optional(),
-  categoryId: z.string().min(1, "Category ID is required"),
+  bannerImage: z.string().optional().nullable(),
+  certificationId: z.string().min(1, "Certification is required"),
   status: z.enum(["draft", "published"]).default("published"),
 });
 
@@ -67,24 +66,9 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     // Check authentication and admin role
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.id) {
-      return NextResponse.json(
-        { error: "Unauthorized" },
-        { status: 401 }
-      );
-    }
-
-    // Check if user is admin
-    const adminUser = await prisma.adminUser.findUnique({
-      where: { email: session.user.email || "" },
-    });
-
-    if (!adminUser || adminUser.role !== "ADMIN") {
-      return NextResponse.json(
-        { error: "Admin access required" },
-        { status: 403 }
-      );
+    const authResult = await requireAdminAPI();
+    if ('error' in authResult) {
+      return NextResponse.json(authResult.error, { status: authResult.status });
     }
 
     const body = await request.json();
@@ -102,23 +86,31 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Check if category exists
-    const category = await prisma.blogCategory.findUnique({
-      where: { id: validatedData.categoryId },
+    // Check if certification exists
+    const certification = await prisma.certification.findUnique({
+      where: { id: validatedData.certificationId },
     });
 
-    if (!category) {
+    if (!certification) {
       return NextResponse.json(
-        { error: "Category not found" },
+        { error: "Certification not found" },
         { status: 404 }
       );
     }
 
     // Create blog
     const blog = await prisma.blog.create({
-      data: validatedData,
+      data: {
+        title: validatedData.title,
+        slug: validatedData.slug,
+        description: validatedData.description || null,
+        content: validatedData.content,
+        bannerImage: validatedData.bannerImage || null,
+        certificationId: validatedData.certificationId,
+        status: validatedData.status,
+      },
       include: {
-        category: true,
+        certification: true,
       },
     });
 

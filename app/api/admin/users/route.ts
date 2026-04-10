@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { requireAdmin } from "@/lib/admin-auth";
+import { requireAdmin, requireAdminAPI } from "@/lib/admin-auth";
 
 // GET: Search users or list admins
 export async function GET(request: NextRequest) {
   try {
-    await requireAdmin();
+    const authResult = await requireAdminAPI();
+    if ('error' in authResult) {
+      return NextResponse.json(authResult.error, { status: authResult.status });
+    }
     const { searchParams } = new URL(request.url);
     const query = searchParams.get("query");
     const type = searchParams.get("type"); // "admins" or "search"
@@ -44,7 +45,11 @@ export async function GET(request: NextRequest) {
 // POST: Toggle Admin Role
 export async function POST(request: NextRequest) {
   try {
-    const { user } = await requireAdmin();
+    const authResult = await requireAdminAPI();
+    if ('error' in authResult) {
+      return NextResponse.json(authResult.error, { status: authResult.status });
+    }
+    const { user } = authResult;
     // Security: Only allow the main Super Admin (from env) to promote/demote others if strict mode needed.
     // For now, any admin can promote.
 

@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { requireAdmin } from "@/lib/admin-auth";
 
 export async function POST(request: NextRequest) {
   try {
+    // ✅ FIX #1: Add admin authentication
+    await requireAdmin();
+
     const body = await request.json();
     const {
       question,
@@ -30,12 +34,44 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // ✅ FIX #3: Get certification ID from topic
+    const topic = await prisma.topic.findUnique({
+      where: { id: topicId },
+      select: { certificationId: true }
+    });
+
+    if (!topic) {
+      return NextResponse.json(
+        { error: "Topic not found" },
+        { status: 404 }
+      );
+    }
+
+    // Check for duplicate question
+    const existingQuestion = await prisma.question.findFirst({
+      where: {
+        question: {
+          equals: question.trim(),
+          mode: 'insensitive',
+        },
+        topicId,
+      }
+    });
+
+    if (existingQuestion) {
+      return NextResponse.json(
+        { error: "A similar question already exists for this topic" },
+        { status: 409 }
+      );
+    }
+
     // Create question with options
     const createdQuestion = await prisma.question.create({
       data: {
         question,
         topicId,
-        difficulty: difficulty || "medium",
+        certificationId: topic.certificationId, // ✅ FIX #3: Add certification ID
+        difficulty: difficulty ? Number(difficulty) : 3, // ✅ FIX #2: Convert to number
         explanation,
         options: {
           create: options.map((opt: { text: string; isCorrect: boolean }, index: number) => ({
@@ -72,6 +108,9 @@ export async function POST(request: NextRequest) {
 
 export async function GET(request: NextRequest) {
   try {
+    // ✅ FIX #4: Add admin authentication for GET
+    await requireAdmin();
+
     const { searchParams } = new URL(request.url);
     const topicId = searchParams.get("topicId");
     const difficulty = searchParams.get("difficulty");
@@ -80,7 +119,7 @@ export async function GET(request: NextRequest) {
     const questions = await prisma.question.findMany({
       where: {
         ...(topicId && { topicId }),
-        ...(difficulty && { difficulty }),
+        ...(difficulty && { difficulty: Number(difficulty) }),
       },
       include: {
         options: {

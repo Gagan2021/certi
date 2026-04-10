@@ -1,14 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { requireAdminAPI } from "@/lib/admin-auth";
 import { getAIConfig, generateAICompletion } from "@/lib/ai-client";
 
 export async function POST(req: NextRequest) {
     try {
-        const session = await getServerSession(authOptions);
-        if (!session?.user?.email) {
-            return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        const authResult = await requireAdminAPI();
+        if ('error' in authResult) {
+            return NextResponse.json(authResult.error, { status: authResult.status });
         }
 
         const body = await req.json();

@@ -4,8 +4,9 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { formatDate } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Calendar } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Separator } from "@/components/ui/separator";
+import { Calendar, Clock, ArrowLeft, Tag } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeRaw from "rehype-raw";
@@ -13,7 +14,7 @@ import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
 import { vscDarkPlus } from "react-syntax-highlighter/dist/esm/styles/prism";
 import Mermaid from "@/components/mermaid";
 import { KnowledgeCheck } from "@/components/knowledge-check";
-import { BlogMobileNav } from "@/components/blog-mobile-nav";
+import { Navbar } from "@/components/navbar";
 
 interface BlogPageProps {
   params: Promise<{
@@ -29,7 +30,7 @@ export async function generateMetadata({ params }: BlogPageProps): Promise<Metad
       slug: blogSlug,
     },
     include: {
-      category: true,
+      certification: true,
     },
   });
 
@@ -72,8 +73,7 @@ export default async function BlogPage({ params }: BlogPageProps) {
       slug: blogSlug,
     },
     include: {
-      category: true,
-      // author: true, // Removed: Not in schema
+      certification: true,
     },
   });
 
@@ -101,61 +101,74 @@ export default async function BlogPage({ params }: BlogPageProps) {
   };
 
   return (
-    <div className="container py-12 flex-1 pb-24">
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
-      />
-      <div className="max-w-4xl mx-auto space-y-6">
-        {/* Breadcrumb - Hidden on mobile to save space, shown in sticky bar logic */}
-        <nav className="hidden md:block text-sm text-muted-foreground">
-          <Link href="/blogs" className="hover:text-foreground">
-            Blogs
-          </Link>
-          {blog.category && (
-            <>
-              {" / "}
-              <Link href={`/blogs/${blog.category.slug}`} className="hover:text-foreground">
-                {blog.category.name}
-              </Link>
-            </>
-          )}
-          {" / "}
-          <span className="text-foreground">{blog.title}</span>
-        </nav>
-
-        {/* Header Section */}
-        <div className="space-y-4">
-          <h1 className="text-3xl font-bold tracking-tight md:text-4xl lg:text-5xl">
-            {blog.title}
-          </h1>
-
-          <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
-            <div className="flex items-center gap-1">
-              <Calendar className="h-4 w-4" />
-              <span>{formatDate(blog.createdAt)}</span>
-            </div>
-            <div className="flex items-center gap-1">
-              <span className="font-medium">•</span>
-              <span>{readTime} min read</span>
-            </div>
+    <>
+      <Navbar />
+      <div className="min-h-screen bg-gradient-to-b from-background to-muted/10">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        />
+        
+        <div className="container max-w-5xl mx-auto px-4 py-8 md:py-12">
+          {/* Back Navigation */}
+          <div className="mb-6">
+            <Link href={blog.certification ? `/blogs/${blog.certification.slug}` : "/blogs"}>
+              <Button variant="ghost" size="sm" className="gap-2 hover:gap-3 transition-all">
+                <ArrowLeft className="w-4 h-4" />
+                Back to {blog.certification?.name || "Blogs"}
+              </Button>
+            </Link>
           </div>
-        </div>
 
-        {blog.bannerImage && (
-          <div className="relative aspect-video w-full overflow-hidden rounded-lg border bg-muted">
-            <img
-              src={blog.bannerImage}
-              alt={blog.title}
-              className="object-cover w-full h-full"
-            />
-          </div>
-        )}
+          {/* Article Header */}
+          <article className="space-y-8">
+            <header className="space-y-6">
+              {/* Category Badge */}
+              {blog.certification && (
+                <div className="flex items-center gap-2">
+                  <Badge variant="secondary" className="gap-1.5">
+                    <Tag className="w-3 h-3" />
+                    {blog.certification.name}
+                  </Badge>
+                </div>
+              )}
 
-        {/* Content Card */}
-        <Card>
-          <CardContent className="py-8">
-            <div className="prose prose-slate dark:prose-invert max-w-none">
+              {/* Title */}
+              <h1 className="text-4xl md:text-5xl lg:text-6xl font-extrabold tracking-tight leading-tight">
+                {blog.title}
+              </h1>
+
+              {/* Metadata */}
+              <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground">
+                <div className="flex items-center gap-2">
+                  <Calendar className="h-4 w-4" />
+                  <time dateTime={blog.createdAt.toISOString()}>
+                    {formatDate(blog.createdAt)}
+                  </time>
+                </div>
+                <Separator orientation="vertical" className="h-4" />
+                <div className="flex items-center gap-2">
+                  <Clock className="h-4 w-4" />
+                  <span>{readTime} min read</span>
+                </div>
+              </div>
+
+              {/* Banner Image */}
+              {blog.bannerImage && (
+                <div className="relative aspect-video w-full overflow-hidden rounded-2xl border shadow-2xl">
+                  <img
+                    src={blog.bannerImage}
+                    alt={blog.title}
+                    className="object-cover w-full h-full"
+                  />
+                </div>
+              )}
+            </header>
+
+            <Separator className="my-8" />
+
+            {/* Article Content */}
+            <div className="prose prose-slate dark:prose-invert max-w-none prose-headings:scroll-mt-20 prose-p:leading-7 prose-p:text-muted-foreground prose-headings:font-bold prose-a:text-primary prose-a:no-underline hover:prose-a:underline prose-img:rounded-xl prose-img:shadow-lg">
               {(() => {
                 // Split content by Knowledge Check details blocks to handle them specifically
                 const parts = blog.content.split(/(<details[\s\S]*?<\/details>)/g);
@@ -373,6 +386,133 @@ export default async function BlogPage({ params }: BlogPageProps) {
 
                           return <div className="not-prose">{children}</div>;
                         },
+                        p: ({ node, ...props }: any) => {
+                          // Extract text content from children (could be array or string)
+                          let content = "";
+                          if (typeof props.children === "string") {
+                            content = props.children;
+                          } else if (Array.isArray(props.children)) {
+                            content = props.children.map((child: any) => 
+                              typeof child === "string" ? child : ""
+                            ).join("");
+                          } else {
+                            content = String(props.children || "");
+                          }
+                          
+                          // Check for code blocks with language prefix
+                          // Pattern 1: "text: javascript code" OR Pattern 2: "javascript code" (starts with language)
+                          const codeMatchWithColon = content.match(/^(.*?:\s*)(javascript|python|java|typescript|jsx|tsx|css|html|json|sql|bash|shell|yaml|xml|php|ruby|go|rust|c\+\+|csharp|swift)\s+(.+)$/is);
+                          const codeMatchDirect = !codeMatchWithColon && content.match(/^(javascript|python|java|typescript|jsx|tsx|css|html|json|sql|bash|shell|yaml|xml|php|ruby|go|rust|c\+\+|csharp|swift)\s+(.+)$/is);
+                          
+                          const codeMatch = codeMatchWithColon || codeMatchDirect;
+                          
+                          if (codeMatch) {
+                            let textBefore = "";
+                            let language = "";
+                            let remainingContent = "";
+                            
+                            if (codeMatchWithColon) {
+                              textBefore = codeMatch[1].trim();
+                              language = codeMatch[2].toLowerCase();
+                              remainingContent = codeMatch[3].trim();
+                            } else {
+                              // Direct match - no text before
+                              language = codeMatch[1].toLowerCase();
+                              remainingContent = codeMatch[2].trim();
+                            }
+                            
+                            // Try to find where code ends
+                            let code = remainingContent;
+                            let textAfter = "";
+                            
+                            const endPatterns = [
+                              /^(.*?[;}]\s*\}?\s*),\s+(\w+:)/,
+                              /^(.*?[;}]\s*)\s*,\s+(\w+:)/,
+                            ];
+                            
+                            for (const pattern of endPatterns) {
+                              const match = remainingContent.match(pattern);
+                              if (match) {
+                                code = match[1].trim();
+                                textAfter = remainingContent.substring(match[1].length).trim();
+                                break;
+                              }
+                            }
+                            
+                            const isTextAfterCode = textAfter && /^(var|const|let|function|class|if|for|while|return|import|export)\s+/i.test(textAfter);
+                            
+                            return (
+                              <>
+                                {textBefore && <p>{textBefore}</p>}
+                                <SyntaxHighlighter
+                                  style={vscDarkPlus}
+                                  language={language}
+                                  PreTag="div"
+                                  className="rounded-md border my-4 !bg-[#1e1e1e] text-sm leading-relaxed"
+                                  showLineNumbers={true}
+                                >
+                                  {isTextAfterCode ? remainingContent : code}
+                                </SyntaxHighlighter>
+                                {textAfter && !isTextAfterCode && <p>{textAfter}</p>}
+                              </>
+                            );
+                          }
+                          
+                          // COMPREHENSIVE CODE DETECTION - Handle AI mistakes
+                          const codePatterns = [
+                            /^(var|const|let)\s+\w+\s*[=;]/,
+                            /^function\s+\w+\s*\(/,
+                            /^\w+\s*=\s*function\s*\(/,
+                            /^\w+\s*=\s*\([^)]*\)\s*=>/,
+                            /^class\s+\w+/,
+                            /^(if|while|for)\s*\(/,
+                            /^\w+\.\w+\([^)]*\)/,
+                            /.*;.*;\s*$/,
+                            /^(gr|gs|current|previous)\.\w+\(/,
+                          ];
+                          
+                          const looksLikeCode = codePatterns.some(pattern => pattern.test(content.trim()));
+                          
+                          if (looksLikeCode) {
+                            return (
+                              <SyntaxHighlighter
+                                style={vscDarkPlus}
+                                language="javascript"
+                                PreTag="div"
+                                className="rounded-md border my-4 !bg-[#1e1e1e] text-sm leading-relaxed"
+                                showLineNumbers={true}
+                              >
+                                {content}
+                              </SyntaxHighlighter>
+                            );
+                          }
+                          
+                          // Check if content contains "mermaid" keyword
+                          if (content.includes("mermaid") && (content.includes("flowchart") || content.includes("graph"))) {
+                            const mermaidIndex = content.search(/mermaid\s*(?:flowchart|graph)/i);
+                            
+                            if (mermaidIndex !== -1) {
+                              const textBefore = content.substring(0, mermaidIndex).trim();
+                              const mermaidCode = content.substring(mermaidIndex).replace(/^mermaid\s*/i, "").trim();
+                              
+                              return (
+                                <>
+                                  {textBefore && <p>{textBefore}</p>}
+                                  <Mermaid chart={mermaidCode} />
+                                </>
+                              );
+                            }
+                          }
+                          
+                          if (content.trim().startsWith("mermaid") || content.trim().startsWith("mermaidflowchart")) {
+                            const mermaidCode = content.replace(/^mermaid\s*/i, "").trim();
+                            if (mermaidCode) {
+                              return <Mermaid chart={mermaidCode} />;
+                            }
+                          }
+                          
+                          return <p {...props} />;
+                        },
                         h2: ({ children }) => <h2 className="text-2xl font-bold mt-8 mb-4 border-b pb-2">{children}</h2>,
                         h3: ({ children }) => <h3 className="text-xl font-semibold mt-6 mb-3">{children}</h3>,
                         ul: ({ children }) => <ul className="list-disc pl-6 space-y-2 my-4">{children}</ul>,
@@ -388,22 +528,35 @@ export default async function BlogPage({ params }: BlogPageProps) {
                 });
               })()}
             </div>
-          </CardContent>
-        </Card>
+            {/* End Article Content */}
 
-        {/* Desktop Back Button */}
-        <div className="hidden md:block pt-6">
-          {blog.category && (
-            <Link href={`/blogs/${blog.category.slug}`}>
-              <Button variant="outline">← Back to {blog.category.name} Blogs</Button>
-            </Link>
-          )}
+            {/* Article Footer */}
+            <footer className="mt-12 pt-8 border-t">
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div className="flex flex-wrap items-center gap-3">
+                  {blog.certification && (
+                    <Link href={`/blogs/${blog.certification.slug}`}>
+                      <Button variant="outline" className="gap-2">
+                        <ArrowLeft className="w-4 h-4" />
+                        More in {blog.certification.name}
+                      </Button>
+                    </Link>
+                  )}
+                  <Link href="/blogs">
+                    <Button variant="ghost">
+                      All Blogs
+                    </Button>
+                  </Link>
+                </div>
+                
+                <div className="text-sm text-muted-foreground">
+                  Last updated: {formatDate(blog.updatedAt)}
+                </div>
+              </div>
+            </footer>
+          </article>
         </div>
       </div>
-
-      {blog.category && (
-        <BlogMobileNav categorySlug={blog.category.slug} />
-      )}
-    </div>
+    </>
   );
 }

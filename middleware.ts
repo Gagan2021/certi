@@ -14,7 +14,7 @@ const securityHeaders = {
 // Check for suspicious patterns
 function isSuspiciousRequest(pathname: string, search: string): boolean {
   const suspiciousPatterns = [
-    /(\%27)|(\')|(\-\-)|(\%23)|(#)/i, // SQL injection
+    /(\%27)|(\')|(\%23)|(#)/i, // SQL injection (removed -- as it's common in slugs)
     /<script/gi, // XSS
     /javascript:/gi,
     /\.\./, // Path traversal
@@ -25,6 +25,13 @@ function isSuspiciousRequest(pathname: string, search: string): boolean {
   ];
 
   const fullPath = pathname + search;
+  
+  // Check for SQL comment injection specifically in query params, not in pathname
+  // Allow -- in pathname (common in slugs) but block in query strings
+  if (search && /(\-\-)/i.test(search)) {
+    return true;
+  }
+  
   return suspiciousPatterns.some(pattern => pattern.test(fullPath));
 }
 

@@ -18,11 +18,12 @@ const certificationUpdateSchema = z.object({
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { id } = await params;
     const certification = await prisma.certification.findUnique({
-      where: { id: params.id },
+      where: { id },
       include: {
         topics: {
           orderBy: { order: "asc" },
@@ -65,9 +66,10 @@ export async function GET(
 
 export async function PUT(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { id } = await params;
     // Check authentication and admin role
     const session = await getServerSession(authOptions);
     if (!session?.user?.id) {
@@ -96,7 +98,7 @@ export async function PUT(
 
     // Check if certification exists
     const existingCert = await prisma.certification.findUnique({
-      where: { id: params.id },
+      where: { id },
     });
 
     if (!existingCert) {
@@ -122,7 +124,7 @@ export async function PUT(
 
     // Update certification
     const certification = await prisma.certification.update({
-      where: { id: params.id },
+      where: { id },
       data: validatedData,
       include: {
         topics: {
@@ -157,9 +159,10 @@ export async function PUT(
 
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { id } = await params;
     // Check authentication and admin role
     const session = await getServerSession(authOptions);
     if (!session?.user?.id) {
@@ -183,7 +186,7 @@ export async function DELETE(
 
     // Check if certification exists
     const existingCert = await prisma.certification.findUnique({
-      where: { id: params.id },
+      where: { id },
       include: {
         _count: {
           select: {
@@ -212,7 +215,7 @@ export async function DELETE(
 
     // Delete certification (cascade will handle topics, questions, etc.)
     await prisma.certification.delete({
-      where: { id: params.id },
+      where: { id },
     });
 
     return NextResponse.json({ message: "Certification deleted successfully" });

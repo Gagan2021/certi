@@ -12,6 +12,7 @@ import { createTopic, updateTopic } from "@/app/admin/topics/actions";
 
 interface TopicFormProps {
   certifications: Array<{ id: string; name: string }>;
+  preSelectedCertId?: string;
   topic?: {
     id: string;
     name: string;
@@ -20,7 +21,7 @@ interface TopicFormProps {
   };
 }
 
-export function TopicForm({ certifications, topic }: TopicFormProps) {
+export function TopicForm({ certifications, preSelectedCertId, topic }: TopicFormProps) {
   const router = useRouter();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -54,7 +55,7 @@ export function TopicForm({ certifications, topic }: TopicFormProps) {
             <Label htmlFor="certificationId">Certification *</Label>
             <Select
               name="certificationId"
-              defaultValue={topic?.certificationId}
+              defaultValue={topic?.certificationId || preSelectedCertId}
               required
               disabled={!!topic}
             >

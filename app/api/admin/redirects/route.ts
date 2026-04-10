@@ -1,17 +1,15 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { requireAdminAPI } from "@/lib/admin-auth";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 
 export async function GET() {
-    const session = await getServerSession(authOptions);
-    if (!session || session.user.role !== "ADMIN") {
-        return new NextResponse("Unauthorized", { status: 401 });
+    const authResult = await requireAdminAPI();
+    if ('error' in authResult) {
+        return NextResponse.json(authResult.error, { status: authResult.status });
     }
 
     const rules = await prisma.redirectRule.findMany({
@@ -22,9 +20,9 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-    const session = await getServerSession(authOptions);
-    if (!session || session.user.role !== "ADMIN") {
-        return new NextResponse("Unauthorized", { status: 401 });
+    const authResult = await requireAdminAPI();
+    if ('error' in authResult) {
+        return NextResponse.json(authResult.error, { status: authResult.status });
     }
 
     const body = await req.json();
@@ -50,9 +48,9 @@ export async function POST(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-    const session = await getServerSession(authOptions);
-    if (!session || session.user.role !== "ADMIN") {
-        return new NextResponse("Unauthorized", { status: 401 });
+    const authResult = await requireAdminAPI();
+    if ('error' in authResult) {
+        return NextResponse.json(authResult.error, { status: authResult.status });
     }
 
     const { searchParams } = new URL(req.url);

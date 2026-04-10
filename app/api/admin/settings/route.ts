@@ -1,25 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { requireAdminAPI } from "@/lib/admin-auth";
 
 // GET: Fetch current settings (AI + System)
 export async function GET(request: NextRequest) {
     try {
-        const session = await getServerSession(authOptions);
-        if (!session?.user?.email) {
-            return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-        }
-
-        const adminUser = await prisma.adminUser.findUnique({
-            where: { email: session.user.email },
-        });
-
-        // Allow access if user is in DB OR if matches the env ADMIN_EMAIL
-        const isEnvAdmin = process.env.ADMIN_EMAIL && session.user.email === process.env.ADMIN_EMAIL;
-
-        if (!adminUser && !isEnvAdmin) {
-            return NextResponse.json({ error: "Admin access required" }, { status: 403 });
+        const authResult = await requireAdminAPI();
+        if ('error' in authResult) {
+            return NextResponse.json(authResult.error, { status: authResult.status });
         }
 
         // Fetch all settings
@@ -69,19 +57,9 @@ export async function GET(request: NextRequest) {
 // POST: Save settings (AI + System)
 export async function POST(request: NextRequest) {
     try {
-        const session = await getServerSession(authOptions);
-        if (!session?.user?.email) {
-            return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-        }
-
-        const adminUser = await prisma.adminUser.findUnique({
-            where: { email: session.user.email },
-        });
-
-        const isEnvAdmin = process.env.ADMIN_EMAIL && session.user.email === process.env.ADMIN_EMAIL;
-
-        if (!adminUser && !isEnvAdmin) {
-            return NextResponse.json({ error: "Admin access required" }, { status: 403 });
+        const authResult = await requireAdminAPI();
+        if ('error' in authResult) {
+            return NextResponse.json(authResult.error, { status: authResult.status });
         }
 
         const body = await request.json();

@@ -10,12 +10,17 @@ export const authOptions: NextAuthOptions = {
     GoogleProvider({
       clientId: process.env.GOOGLE_CLIENT_ID || "",
       clientSecret: process.env.GOOGLE_CLIENT_SECRET || "",
+      allowDangerousEmailAccountLinking: true, // Allow linking accounts with same email
     }),
   ],
   session: {
     strategy: "database", // Use database strategy instead of JWT
   },
   callbacks: {
+    async signIn({ user, account, profile, email, credentials }) {
+      // Allow sign in for all users
+      return true;
+    },
     async session({ session, user }) {
       if (session.user && user) {
         // Ensure session.user.id is ALWAYS set

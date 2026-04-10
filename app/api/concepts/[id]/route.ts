@@ -14,11 +14,12 @@ const conceptUpdateSchema = z.object({
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { id } = await params;
     const concept = await prisma.concept.findUnique({
-      where: { id: params.id },
+      where: { id },
       include: {
         topic: {
           include: {
@@ -77,9 +78,10 @@ export async function GET(
 
 export async function PUT(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { id } = await params;
     // Check authentication and admin role
     const session = await getServerSession(authOptions);
     if (!session?.user?.id) {
@@ -106,7 +108,7 @@ export async function PUT(
 
     // Check if concept exists
     const existingConcept = await prisma.concept.findUnique({
-      where: { id: params.id },
+      where: { id },
     });
 
     if (!existingConcept) {
@@ -122,7 +124,7 @@ export async function PUT(
         where: {
           topicId: existingConcept.topicId,
           slug: validatedData.slug,
-          NOT: { id: params.id },
+          NOT: { id },
         },
       });
 
@@ -136,7 +138,7 @@ export async function PUT(
 
     // Update concept
     const concept = await prisma.concept.update({
-      where: { id: params.id },
+      where: { id },
       data: validatedData,
       include: {
         topic: {
@@ -172,9 +174,10 @@ export async function PUT(
 
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { id } = await params;
     // Check authentication and admin role
     const session = await getServerSession(authOptions);
     if (!session?.user?.id) {
@@ -198,7 +201,7 @@ export async function DELETE(
 
     // Check if concept exists
     const existingConcept = await prisma.concept.findUnique({
-      where: { id: params.id },
+      where: { id },
       include: {
         _count: {
           select: {
@@ -226,7 +229,7 @@ export async function DELETE(
 
     // Delete concept (cascade will handle weak concept stats)
     await prisma.concept.delete({
-      where: { id: params.id },
+      where: { id },
     });
 
     return NextResponse.json({ message: "Concept deleted successfully" });

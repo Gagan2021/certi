@@ -1,21 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { requireAdminAPI } from "@/lib/admin-auth";
 import { getAIConfig, generateAICompletion } from "@/lib/ai-client";
 
 export async function POST(
     req: NextRequest,
-    { params }: { params: { questionId: string } }
+    { params }: { params: Promise<{ questionId: string }> }
 ) {
     try {
-        const session = await getServerSession(authOptions);
-        if (!session?.user?.email) {
-            return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+        const { questionId } = await params;
+        const authResult = await requireAdminAPI();
+        if ('error' in authResult) {
+            return NextResponse.json(authResult.error, { status: authResult.status });
         }
 
         const question = await prisma.question.findUnique({
-            where: { id: params.questionId },
+            where: { id: questionId },
             include: { options: true }
         });
 
@@ -68,7 +68,7 @@ export async function POST(
 
         // Update DB
         await prisma.question.update({
-            where: { id: params.questionId },
+            where: { id: questionId },
             data: {
                 question: newQ.question,
                 explanation: newQ.explanation,
@@ -79,12 +79,12 @@ export async function POST(
         });
 
         // Replace options
-        await prisma.questionOption.deleteMany({ where: { questionId: params.questionId } });
+        await prisma.questionOption.deleteMany({ where: { questionId } });
 
         for (let i = 0; i < newQ.options.length; i++) {
             await prisma.questionOption.create({
                 data: {
-                    questionId: params.questionId,
+                    questionId,
                     text: newQ.options[i],
                     isCorrect: i === newQ.correctAnswer,
                     order: i
@@ -94,7 +94,7 @@ export async function POST(
 
         // Return updated question
         const finalQ = await prisma.question.findUnique({
-            where: { id: params.questionId },
+            where: { id: questionId },
             include: { options: true }
         });
 

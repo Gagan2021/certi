@@ -3,23 +3,24 @@ import { prisma } from "@/lib/prisma";
 import { PracticePageClient } from "./practice-client";
 
 interface PracticePageProps {
-  params: {
+  params: Promise<{
     cert: string;
     topic: string;
-  };
+  }>;
 }
 
 export default async function PracticePage({ params }: PracticePageProps) {
+  const { cert, topic: topicSlug } = await params;
   // Fetch certification and topic
   const [certification, topic] = await Promise.all([
     prisma.certification.findUnique({
-      where: { slug: params.cert },
+      where: { slug: cert },
       select: { id: true, name: true, slug: true },
     }),
     prisma.topic.findFirst({
       where: {
-        slug: params.topic,
-        certification: { slug: params.cert },
+        slug: topicSlug,
+        certification: { slug: cert },
       },
       select: { id: true, name: true, slug: true },
     }),
@@ -38,15 +39,16 @@ export default async function PracticePage({ params }: PracticePageProps) {
 }
 
 export async function generateMetadata({ params }: PracticePageProps) {
+  const { cert, topic: topicSlug } = await params;
   const [certification, topic] = await Promise.all([
     prisma.certification.findUnique({
-      where: { slug: params.cert },
+      where: { slug: cert },
       select: { name: true },
     }),
     prisma.topic.findFirst({
       where: {
-        slug: params.topic,
-        certification: { slug: params.cert },
+        slug: topicSlug,
+        certification: { slug: cert },
       },
       select: { name: true },
     }),

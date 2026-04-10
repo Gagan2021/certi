@@ -1,12 +1,28 @@
 import { TopicList } from "@/components/admin/topics/topic-list";
+import { SelectionList } from "@/components/admin/concepts/selection-list";
 import { Button } from "@/components/ui/button";
-import { Plus } from "lucide-react";
+import { Plus, ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 
-async function getTopics() {
+async function getCertifications() {
+  return await prisma.certification.findMany({
+    orderBy: { name: "asc" },
+    select: {
+      id: true,
+      name: true,
+      description: true,
+      _count: {
+        select: { topics: true }
+      }
+    }
+  });
+}
+
+async function getTopics(certId: string) {
   return await prisma.topic.findMany({
-    orderBy: [{ certificationId: "asc" }, { order: "asc" }],
+    where: { certificationId: certId },
+    orderBy: { order: "asc" },
     include: {
       certification: {
         select: {
@@ -24,22 +40,74 @@ async function getTopics() {
   });
 }
 
-export default async function TopicsPage() {
-  const topics = await getTopics();
+interface Props {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}
+
+export default async function TopicsPage({ searchParams }: Props) {
+  const { certId } = await searchParams;
+
+  // Level 1: Select Certification
+  if (!certId) {
+    const certifications = await getCertifications();
+    return (
+      <div className="flex flex-col h-full space-y-8">
+        <div className="flex-none">
+          <h1 className="text-3xl font-bold">Topics</h1>
+          <p className="text-muted-foreground">Select a certification to manage topics</p>
+        </div>
+        <div className="flex-1 overflow-y-auto min-h-0 pr-2 no-scrollbar">
+          <SelectionList
+            items={certifications.map(c => ({
+              id: c.id,
+              name: c.name,
+              description: c.description,
+              count: c._count.topics
+            }))}
+            type="certification"
+            baseUrl="/admin/topics"
+            paramKey="certId"
+          />
+        </div>
+      </div>
+    );
+  }
+
+  // Level 2: List Topics for selected Certification
+  const topics = await getTopics(certId as string);
+  const cert = await prisma.certification.findUnique({
+    where: { id: certId as string },
+    select: { name: true }
+  });
 
   return (
     <div className="flex flex-col h-full space-y-8">
       <div className="flex-none flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold">Topics</h1>
-          <p className="text-muted-foreground">Manage topics for certifications</p>
+        <div className="flex items-center gap-4">
+          <Button variant="outline" size="icon" asChild>
+            <Link href="/admin/topics">
+              <ArrowLeft className="h-4 w-4" />
+            </Link>
+          </Button>
+          <div>
+            <h1 className="text-3xl font-bold">Topics: {cert?.name}</h1>
+            <p className="text-muted-foreground">Manage topics for this certification</p>
+          </div>
         </div>
-        <Button asChild>
-          <Link href="/admin/topics/new">
-            <Plus className="mr-2 h-4 w-4" />
-            Add Topic
-          </Link>
-        </Button>
+        <div className="flex gap-2">
+          <Button asChild variant="outline">
+            <Link href={`/admin/topics/bulk-add?certId=${certId}`}>
+              <Plus className="mr-2 h-4 w-4" />
+              Bulk Add Topics
+            </Link>
+          </Button>
+          <Button asChild>
+            <Link href={`/admin/topics/new?certId=${certId}`}>
+              <Plus className="mr-2 h-4 w-4" />
+              Add Topic
+            </Link>
+          </Button>
+        </div>
       </div>
 
       <div className="flex-1 overflow-y-auto min-h-0 pr-2 no-scrollbar">

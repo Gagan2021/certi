@@ -13,11 +13,12 @@ const topicUpdateSchema = z.object({
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { id } = await params;
     const topic = await prisma.topic.findUnique({
-      where: { id: params.id },
+      where: { id },
       include: {
         certification: true,
         concepts: {
@@ -50,9 +51,10 @@ export async function GET(
 
 export async function PUT(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { id } = await params;
     // Check authentication and admin role
     const session = await getServerSession(authOptions);
     if (!session?.user?.id) {
@@ -81,7 +83,7 @@ export async function PUT(
 
     // Check if topic exists
     const existingTopic = await prisma.topic.findUnique({
-      where: { id: params.id },
+      where: { id },
     });
 
     if (!existingTopic) {
@@ -97,7 +99,7 @@ export async function PUT(
         where: {
           certificationId: existingTopic.certificationId,
           slug: validatedData.slug,
-          NOT: { id: params.id },
+          NOT: { id },
         },
       });
 
@@ -111,7 +113,7 @@ export async function PUT(
 
     // Update topic
     const topic = await prisma.topic.update({
-      where: { id: params.id },
+      where: { id },
       data: validatedData,
       include: {
         certification: true,
@@ -144,9 +146,10 @@ export async function PUT(
 
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const { id } = await params;
     // Check authentication and admin role
     const session = await getServerSession(authOptions);
     if (!session?.user?.id) {
@@ -170,7 +173,7 @@ export async function DELETE(
 
     // Check if topic exists
     const existingTopic = await prisma.topic.findUnique({
-      where: { id: params.id },
+      where: { id },
       include: {
         _count: {
           select: {
@@ -198,7 +201,7 @@ export async function DELETE(
 
     // Delete topic (cascade will handle concepts)
     await prisma.topic.delete({
-      where: { id: params.id },
+      where: { id },
     });
 
     return NextResponse.json({ message: "Topic deleted successfully" });
